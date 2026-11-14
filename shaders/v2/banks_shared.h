@@ -39,10 +39,10 @@
 #define SG_VIEW_INDEX (SG_UNIFORM_MAT4_COUNT - 1)
 
 // Push-constant bank
-#define SG_PUSH_FLOAT_COUNT 4
+#define SG_PUSH_FLOAT_COUNT 8
 #define SG_PUSH_VEC2_COUNT 4
 #define SG_PUSH_VEC3_COUNT 1
-#define SG_PUSH_INT_COUNT 16
+#define SG_PUSH_INT_COUNT 12
 
 #define SG_PUSH_FLOAT_SLOTS ((SG_PUSH_FLOAT_COUNT + 3) / 4)
 #define SG_PUSH_VEC2_SLOTS ((SG_PUSH_VEC2_COUNT + 1) / 2)
@@ -59,15 +59,27 @@
 
 // Pre-defined uses of push constants bank
 // INTS
+// General stuff
 #define SG_PUSH_MODEL_INDEX 0
 #define SG_PUSH_DIFF_TEX_INDEX 1
+// Animation stuff
 #define SG_PUSH_PREV_POSE_INDEX 2
 #define SG_PUSH_NEXT_POSE_INDEX 3
+// Depth pass
 #define SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX 4
+// Particle stuff
 #define SG_PUSH_PARTICLES_COUNT_INDEX 5
 #define SG_PUSH_PARTICLE_EMITTER_INDEX 6
 // FLOATS
+// Animation stuff
 #define SG_PUS_INTERPOLATION_FACTOR_INDEX 0
+// Particle stuff
+#define SG_PUSH_EMITTER_MIN_SCALE 1
+#define SG_PUSH_EMITTER_MAX_SCALE 2
+#define SG_PUSH_EMITTER_MIN_OPACITY 3
+#define SG_PUSH_EMITTER_MAX_OPACITY 4
+#define SG_PUSH_EMITTER_FADE_IN 5
+#define SG_PUSH_EMITTER_FADE_OUT 6
 
 // Storage buffer bank
 // 16 bytes × 1,048,576 = 16 MiB

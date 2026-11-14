@@ -108,11 +108,11 @@ struct Particle {
   glm::vec3 position = glm::vec3(0.0f);
   float speed = 1.0f;
   glm::vec3 dir = glm::vec3(0.0f);
-  float maxDistance = 10.0f;
-  float distance = 0.0f;
-  int isTooFar = 0;
-  int isAlive = 0;
-  float _pad1 = 0.0f;
+  float age = 0.0f;
+  float maxAge = 1.0f;
+  float t = 0.0f;
+  float scale = 1.0f;
+  float opacity = 1.0f;
 };
 } // namespace Types
 } // namespace Renderer
@@ -131,4 +131,4 @@ struct TransformAnimatedMesh {
   std::vector<TransformAnimationKeyPoseGPU> keyPoses;
 };
 
-enum class ParticleEmitterShape { Cone };
+enum class ParticleEmitterShape { Cone, Linear };

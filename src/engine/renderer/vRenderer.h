@@ -45,10 +45,6 @@ struct VRenderer {
 
     renderGraph.preInit(vDevice);
 
-    for (size_t i = 0; i < renderGraph.context.particlesData.size(); i++) {
-      renderGraph.context.particlesData[i] = Renderer::Types::Particle{};
-    }
-
     if (onInit) {
       onInit();
     }
@@ -66,6 +62,17 @@ struct VRenderer {
     renderGraph.particlesComputeNode.updatePushConstants = [&]() {
       auto &pushConstantsBank = renderGraph.context.pushConstantBank;
       Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_PARTICLES_COUNT_INDEX, MAX_PARTICLES);
+
+      for (auto &emitter : resources.particleEmitters) {
+        if (emitter.visible) {
+          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MIN_SCALE, emitter.particleOverTime.minScale);
+          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MAX_SCALE, emitter.particleOverTime.maxScale);
+          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MIN_OPACITY, emitter.particleOverTime.minOpacity);
+          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MAX_OPACITY, emitter.particleOverTime.maxOpacity);
+          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_FADE_IN, emitter.particleOverTime.fadeIn);
+          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_FADE_OUT, emitter.particleOverTime.fadeOut);
+        }
+      }
     };
 
     window.update([&]() {
@@ -158,8 +165,6 @@ struct VRenderer {
 
                 Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_DIFF_TEX_INDEX,
                                                               emitter.textureIndex != -1 ? emitter.textureIndex : SG_MAX_TEXTURES - 1);
-
-                Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX, renderGraph.sampledDepthTexture->index);
               }});
         }
       }

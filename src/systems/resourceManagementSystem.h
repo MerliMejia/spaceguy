@@ -135,6 +135,16 @@ struct ParticleBurst {
   uint32_t count = 1;
 };
 
+struct ParticleOverTime {
+  float minScale = 0.0f;
+  float maxScale = 1.0f;
+  float minOpacity = 0.0f;
+  float maxOpacity = 1.0f;
+  float fadeIn = 0.2f;
+  float fadeOut = 0.2f;
+  float maxAge = 1.0f;
+};
+
 struct ParticleEmitterComponent {
   int entity = -1;
   bool visible = true;
@@ -148,6 +158,7 @@ struct ParticleEmitterComponent {
   uint32_t maxParticles() const { return (floor(duration / burst.rate)) * burst.count; };
   bool loop = false;
   uint32_t textureIndex = -1;
+  ParticleOverTime particleOverTime{};
 };
 
 struct Resources {

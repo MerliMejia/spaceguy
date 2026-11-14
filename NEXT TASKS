@@ -1,66 +1,72 @@
-Particle Emitter Management
+Particles life time
 
-using ParticlesData = std::array<Renderer::Types::Particle, MAX_PARTICLES>;
-ParticlesData particlesData;
-int usedParticles = 0
+Right now a particle has some sense of "life time" but it's based on how far away of the origin it is. I'm not feeling
+like this is something that scales ok...
 
-struct ParticleRange{
-    int from;
-    int to;
-}
+Current particle representation:
 
-std::vector<ParticleRange> freeToUseParticles
-
-each emitter now also has ParticleRange as property
-
-on init:
-
-for each emitter:
-    ParticleRange.from = usedParticles, ParticleRange.to = usedParticles + emitter.maxParticles
-    usedParticles += emitter.maxParticles
-
-On each frame:
-
-Each emitter owns a range of particles, those particles are not "free" until the emitter is done.
-Doesn't matter if the particle is not being drawn or computed.
-
-A set of particles gets "freed" when:
-- The emitter runs out of seconds and it's not loop=true
-- The emitter gets destroyed
-
-When the emitter is done, the ParticleRange is saved on freeToUseParticles
-
-Every time an emitter is spawn:
-
-The maxParticles is calculated, we ask if it can be filled only with what's on freeToUseParticles, if not, we ask if
-it can be filled with freeToUseParticles + particlesData remaining. If those checks fails, we log some warning and prevent
-the emitter to be created.
-
-
-How in the world can I mark particles as "should move and be visible now" and viceversa?: Mark each particle as "not alive" at
-first and be the one that decides which particles are initialized
-
-How should the initialization works?
-
-It needs to use the burst config...
-
-so...
-
-struct ParticleBurst {
-  float rate = 1.0f;
-  float time = 0.0f;
-  size_t offset = 0;
-  uint32_t count = 2;
+struct Particle {
+  float3 position;
+  float speed;
+  float3 dir;
+  float maxDistance;
+  float distance;
+  uint isTooFar;
+  uint isAlive;
+  float _pad1;
 };
 
-struct ParticleRange {
-  size_t from = 0;
-  size_t to = 10;
+
+It could be:
+
+struct Particle {
+  float3 position;
+  float speed;
+  float3 dir;
+  float age; //in seconds
+  float maxAge; //How long before "dying"
 };
 
-You have a list from index 0 to 10, go through each, on each:
+on each frame, age is increased by delta time.
 
-initialize based on type (initEmitter)
+If age is greater than maxAge, particle is "dead".
 
-initEmitter should just use the range instead of the whole amount of particles.
-so from (from + offset) to burst.count initialize based on type and add + 1 to offset
+With this vec4 layout we have space for 3 more floats
+
+struct Particle {
+  float3 position;
+  float speed;
+  float3 dir;
+  float age; //in seconds
+  float maxAge; //How long before "dying"
+  float scale; // uniformal scale.
+  float scaleIncreaser; //Used to know how much to increase scale by
+  float slaceDecreaser; //Used to know how much to decrease scale by
+  float minScale; //When less or equal than this, we switch to the scaleIncreaser.
+  float maxScale; //When greater or equal than this, we switch to the slaceDecreaser.
+  float opacity;
+  float opacityIncreaser;
+  float opacityDecreaser;
+  float minOpacity;
+  float maxOpacity;
+  float _pad1;
+};
+
+Okay so after some research it looks like all of that above is really bad...
+
+So a particle can be:
+
+struct Particle{
+    float3 position;
+    float speed;
+    float3 dir;-
+    float age; //Increased by delta time
+    float maxAge;
+    float t; //Computed like t = age / maxAge... It will be 0 at birth and 1 at dead.
+    float scale //ScaleCurve(t)
+    float opacity //OpacityCurve(t)
+};
+
+ScaleCurve and OpacityCurve can really just be lerp(x, y, t). At some point I can even use a 1d texture and do crazy curves.
+
+Also things like min, max of both scale and opacity can be set in the emitter because they won't change.

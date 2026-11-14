@@ -24,9 +24,6 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
 
     size_t currentCirclePoint = 0;
 
-    size_t first = emitter.range.from + emitter.burst.offset;
-    renderGraph.context.particlesDirtyRanges.push_back(Renderer::RenderGraph::Context::ParticleRange{.from = first, .to = first + emitter.burst.count});
-
     for (size_t i = emitter.range.from + emitter.burst.offset; i < emitter.range.from + emitter.burst.offset + emitter.burst.count; i++) {
       if (i >= MAX_PARTICLES) {
         break;
@@ -47,14 +44,31 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
       // At some point convert these magic numbers into configs...
       particle.dir = glm::normalize(forward * topCone + glm::normalize(radial) * bottomCone);
       particle.speed = randomSpeed;
-      particle.isAlive = 1;
-      particle.maxDistance = 100.0f;
+      particle.maxAge = emitter.particleOverTime.maxAge;
 
       currentCirclePoint++;
     }
+  } else if (emitter.shape == ParticleEmitterShape::Linear) {
 
-    emitter.burst.offset += emitter.burst.count;
+    for (size_t i = emitter.range.from + emitter.burst.offset; i < emitter.range.from + emitter.burst.offset + emitter.burst.count; i++) {
+      if (i >= MAX_PARTICLES) {
+        break;
+      }
+
+      Renderer::Types::Particle &particle = renderGraph.context.particlesData[i];
+
+      particle.position = glm::vec3(0.0f);
+      // At some point convert these magic numbers into configs...
+      particle.dir = glm::normalize(glm::vec3(0.0f, 0.0f, 1.0f));
+      particle.speed = 1.0f;
+      particle.maxAge = emitter.particleOverTime.maxAge;
+    }
   }
+
+  size_t first = emitter.range.from + emitter.burst.offset;
+  renderGraph.context.particlesDirtyRanges.push_back(Renderer::RenderGraph::Context::ParticleRange{.from = first, .to = first + emitter.burst.count});
+
+  emitter.burst.offset += emitter.burst.count;
 }
 
 static void initEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGraph::RenderGraph &renderGraph) {

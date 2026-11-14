@@ -12,9 +12,7 @@ struct VSInput {
 struct VSOutput {
   float4 pos : SV_Position;
   float2 uv;
-  uint particleTooFar;
-  uint particleIsAlive;
-  float distanceDiff;
+  float opacity;
 };
 
 // Rotates a vertex given in the mesh's local space so that the mesh's
@@ -58,34 +56,28 @@ VSOutput vertMain(VSInput input) {
   // In emitter-local space the emitter's origin is simply (0, 0, 0).
   float3 emitterOrigin = float3(0, 0, 0);
 
-  // 1. Rotate the vertex around the mesh's own origin.
-  float3 rotatedVertex = faceTarget(input.inPosition, currentParticle.position, emitterOrigin);
+  // Take into account the particles scale factor
+  float3 scaledVertex = mul(input.inPosition, currentParticle.scale);
 
-  // 2. Move it to where the particle is (still emitter-local).
+  // Rotate the vertex around the mesh's own origin.
+  float3 rotatedVertex = faceTarget(scaledVertex, currentParticle.position, emitterOrigin);
+
+  // Move it to where the particle is (still emitter-local).
   float3 emitterLocal = rotatedVertex + currentParticle.position;
 
-  // 3. Emitter-local -> world -> view -> clip.
+  // Emitter-local -> world -> view -> clip.
   float4 world = mul(model, float4(emitterLocal, 1.0f));
 
   VSOutput out;
   out.pos = mul(proj, mul(view, world));
   out.uv = input.uv;
-  out.particleTooFar = currentParticle.isTooFar;
-  out.particleIsAlive = currentParticle.isAlive;
-  out.distanceDiff = (currentParticle.maxDistance - currentParticle.distance) / currentParticle.maxDistance;
+  out.opacity = currentParticle.opacity;
 
   return out;
 }
 
 [shader("fragment")]
 float4 fragMain(VSOutput input) {
-
-  if (input.particleTooFar != 0) {
-    discard;
-  }
-  if (input.particleIsAlive == 0) {
-    discard;
-  }
 
   // uv runs 0..1 across the quad, so (0.5, 0.5) is the center and
   // 0.5 is the radius of the largest circle that fits inside it.
@@ -100,9 +92,8 @@ float4 fragMain(VSOutput input) {
   float2 sampledUv = float2(input.uv.x, 1.0f - input.uv.y);
   float4 sampledColor = diffuseTexture.Sample(textureSampler, sampledUv);
 
-  if (sampledColor.a < 0.5f) {
-    discard;
-  }
+  if (sampledColor.a < 0.9f || input.opacity < 0.01f)
+    discard; // no color AND no depth for this pixel
 
-  return float4(sampledColor.xyz, clamp(input.distanceDiff, 0.0f, 0.5f));
+  return float4(sampledColor.xyz, input.opacity);
 }

@@ -108,7 +108,7 @@ int main() {
 
       createBasicGameObject(floorModel, floorMesh, tc, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, floorDiffuse->index);
 
-      auto dustBlenderModel = Blender::V2::loadModel("assets/dust_particle_v2.3d");
+      auto dustBlenderModel = Blender::V2::loadModel("assets/kkh_dust_particle_v2.3d");
 
       particleMesh =
           Renderer::Generators::generateMesh(dustBlenderModel.vertices, dustBlenderModel.indices, renderer.renderGraph.commandPool, renderer.vDevice);
@@ -126,12 +126,16 @@ int main() {
 
       particleEmitter.particleMesh = &particleMesh;
       particleEmitter.direction = glm::vec3(0.0f, 0.0f, -1.0f);
-      particleEmitter.shape = ParticleEmitterShape::Cone;
-      particleEmitter.duration = 5.0f;
-      particleEmitter.burst.count = 3;
-      particleEmitter.burst.rate = 1.0f;
+      particleEmitter.shape = ParticleEmitterShape::Linear;
+      particleEmitter.duration = 6.0f;
+      particleEmitter.burst.count = 1;
+      particleEmitter.burst.rate = 2.0f;
       particleEmitter.loop = true;
       particleEmitter.textureIndex = particleTexture->index;
+      particleEmitter.particleOverTime.maxAge = 3.0f;
+      particleEmitter.particleOverTime.fadeIn = 1.0f;
+      particleEmitter.particleOverTime.maxScale = 2.0f;
+      particleEmitter.particleOverTime.minScale = 1.0f;
 
       TransformComponent &peTc = addTransform(peEntity);
       peTc.model = transformToModel(peTransform.position, peTransform.rotation, peTransform.scale);
