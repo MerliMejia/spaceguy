@@ -10,6 +10,7 @@
 #include "window.h"
 #include <GLFW/glfw3.h>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 
 #include "../../systems/animationSystem.h"
@@ -59,22 +60,6 @@ struct VRenderer {
     auto &depthTestingGroups = renderGraph.depthTestNode.pipelineGroups;
     auto &mainNodeGroups = renderGraph.mainNode.pipelineGroups;
 
-    renderGraph.particlesComputeNode.updatePushConstants = [&]() {
-      auto &pushConstantsBank = renderGraph.context.pushConstantBank;
-      Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_PARTICLES_COUNT_INDEX, MAX_PARTICLES);
-
-      for (auto &emitter : resources.particleEmitters) {
-        if (emitter.visible) {
-          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MIN_SCALE, emitter.particleOverTime.minScale);
-          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MAX_SCALE, emitter.particleOverTime.maxScale);
-          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MIN_OPACITY, emitter.particleOverTime.minOpacity);
-          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MAX_OPACITY, emitter.particleOverTime.maxOpacity);
-          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_FADE_IN, emitter.particleOverTime.fadeIn);
-          Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_FADE_OUT, emitter.particleOverTime.fadeOut);
-        }
-      }
-    };
-
     window.update([&]() {
       updateTime();
 
@@ -88,6 +73,7 @@ struct VRenderer {
       renderGraph.depthTestNode.clearRenderCalls();
       renderGraph.mainNode.clearRenderCalls();
       renderGraph.particlesDrawNode.clearRenderCalls();
+      renderGraph.particlesComputeNode.computeCalls.clear();
 
       for (Renderable &renderable : resources.renderables) {
         if (!renderable.visible) {
@@ -149,6 +135,24 @@ struct VRenderer {
 
       for (auto &emitter : resources.particleEmitters) {
         if (emitter.visible) {
+
+          renderGraph.particlesComputeNode.computeCalls.push_back(Renderer::RenderNodeUtils::ComputeCall{
+              .updatePushConstants =
+                  [&] {
+                    auto &pushConstantsBank = renderGraph.context.pushConstantBank;
+                    Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_PARTICLE_EMITTER_RANGE_FROM_INDEX, emitter.range.from);
+                    Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_PARTICLE_EMITTER_RANGE_COUNT_INDEX,
+                                                                  static_cast<uint32_t>(emitter.range.to - emitter.range.from));
+
+                    Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MIN_SCALE, emitter.particleOverTime.minScale);
+                    Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MAX_SCALE, emitter.particleOverTime.maxScale);
+                    Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MIN_OPACITY, emitter.particleOverTime.minOpacity);
+                    Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_MAX_OPACITY, emitter.particleOverTime.maxOpacity);
+                    Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_FADE_IN, emitter.particleOverTime.fadeIn);
+                    Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUSH_EMITTER_FADE_OUT, emitter.particleOverTime.fadeOut);
+                  },
+              .count = static_cast<uint32_t>(emitter.range.to - emitter.range.from)});
+
           renderGraph.particlesDrawNode.pipelineGroups[0].renderCalls.push_back(Renderer::RenderNodeUtils::RenderCall{
               .vertexBuffer = emitter.particleMesh->vertexAllocations.buffer,
               .indexBuffer = emitter.particleMesh->indexAllocations.buffer,

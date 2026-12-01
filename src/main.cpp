@@ -36,6 +36,7 @@ BasicGameObject guyGameObject2;
 
 // Testing...
 int dustParticleEmitter1 = -1;
+int dustParticleEmitter2 = -1;
 
 int main() {
   try {
@@ -93,6 +94,23 @@ int main() {
 
       Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, peTc.modelIndex, peTc.model);
 
+      // Dust particle 2
+      Transform dustParticleTransform2;
+      dustParticleTransform2.position = glm::vec3{5.0f, 5.0f, 0.2f};
+      dustParticleTransform2.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+      dustParticleTransform2.scale = glm::vec3(1.0f);
+
+      dustParticleEmitter2 = createEntity();
+      ParticleEmitterComponent &particleEmitter2 = addParticleEmitterComponent(dustParticleEmitter2);
+      particleEmitter2.particleMesh = &particleMesh;
+      particleEmitter2.textureIndex = particleTexture->index;
+      Gameplay::Configs::setDustParticleEmitter(particleEmitter2);
+
+      TransformComponent &peTc2 = addTransform(dustParticleEmitter2);
+      peTc2.model = transformToModel(dustParticleTransform2.position, dustParticleTransform2.rotation, dustParticleTransform2.scale);
+
+      Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, peTc2.modelIndex, peTc2.model);
+
       initParticlesSystem();
       initAnimations(renderer.renderGraph.context.vertAnimSSBankData, renderer.renderGraph.context.vertAnimSBBankAllocations, renderer.vDevice,
                      renderer.renderGraph.commandPool);
@@ -130,6 +148,20 @@ int main() {
         tc->model = transformToModel(t.position, t.rotation, t.scale);
 
         Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, tc->modelIndex, tc->model);
+      }
+
+      if (auto *tc2 = tryGetTransform(dustParticleEmitter2)) {
+        Transform t = modelToTransform(tc2->model);
+
+        rotateTransform(t, 1.0f, glm::vec3(0.0f, 0.0f, 1.0f), timeState.deltaTime);
+
+        if (t.scale.x < 0.5f) {
+          t.scale += 0.05f * timeState.deltaTime;
+        }
+
+        tc2->model = transformToModel(t.position, t.rotation, t.scale);
+
+        Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, tc2->modelIndex, tc2->model);
       }
 
       world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);

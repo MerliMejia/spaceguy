@@ -6,6 +6,7 @@
 #include "../utils/types.h"
 #include "engine/renderer/renderGraph/renderGraphUtils.h"
 #include "glm/fwd.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -155,7 +156,18 @@ struct ParticleEmitterComponent {
   float time = 0.0f;
   Renderer::RenderGraph::Context::ParticleRange range{};
   ParticleBurst burst{};
-  uint32_t maxParticles() const { return (floor(duration / burst.rate)) * burst.count; };
+  // Slots needed so a slot is never reused while its particle is alive.
+  // +1 burst absorbs emission jitter from the accumulated deltaTime.
+  uint32_t maxParticles() const {
+    uint32_t aliveBursts = static_cast<uint32_t>(std::ceil(particleOverTime.maxAge / burst.rate)) + 1;
+
+    if (!loop) {
+      uint32_t totalBursts = static_cast<uint32_t>(std::floor(duration / burst.rate)) + 1;
+      aliveBursts = (std::min)(aliveBursts, totalBursts);
+    }
+
+    return aliveBursts * burst.count;
+  };
   bool loop = false;
   uint32_t textureIndex = -1;
   ParticleOverTime particleOverTime{};

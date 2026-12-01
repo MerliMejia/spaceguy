@@ -6,6 +6,7 @@
 #include "utils/math.h"
 #include "utils/time.h"
 #include "utils/types.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -18,6 +19,30 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
   TransformComponent &tc = getTransform(emitter.entity);
   Transform t = modelToTransform(tc.model);
 
+  // Ring buffer: wrap to the start of the range. maxParticles() is sized so
+  // the slots being overwritten belong to particles that are already dead.
+  size_t capacity = emitter.range.to - emitter.range.from;
+  if (emitter.burst.offset + emitter.burst.count > capacity) {
+    emitter.burst.offset = 0;
+  }
+
+  size_t first = emitter.range.from + emitter.burst.offset;
+  size_t last = std::min<size_t>(first + emitter.burst.count, emitter.range.to);
+
+  auto spawnParticle = [&](size_t i) -> Renderer::Types::Particle & {
+    Renderer::Types::Particle &particle = renderGraph.context.particlesData[i];
+
+    // Start from a clean particle so nothing from the slot's previous owner survives.
+    particle = Renderer::Types::Particle{};
+    particle.age = 0.0f;
+    particle.t = 0.0f;
+    particle.maxAge = emitter.particleOverTime.maxAge;
+    particle.scale = emitter.particleOverTime.minScale;
+    particle.opacity = emitter.particleOverTime.minOpacity;
+
+    return particle;
+  };
+
   if (emitter.shape == ParticleEmitterShape::Cone) {
 
     float radius = 1.0f;
@@ -25,15 +50,11 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
 
     size_t currentCirclePoint = 0;
 
-    for (size_t i = emitter.range.from + emitter.burst.offset; i < emitter.range.from + emitter.burst.offset + emitter.burst.count; i++) {
-      if (i >= MAX_PARTICLES) {
-        break;
-      }
-
+    for (size_t i = first; i < last; i++) {
       float randomSpeed = 2.0f;
 
       glm::vec3 outCirclePosition = glm::vec3(outCircles[currentCirclePoint], 0.0);
-      Renderer::Types::Particle &particle = renderGraph.context.particlesData[i];
+      Renderer::Types::Particle &particle = spawnParticle(i);
 
       particle.position = outCirclePosition;
 
@@ -45,33 +66,28 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
       // At some point convert these magic numbers into configs...
       particle.dir = glm::normalize(forward * topCone + glm::normalize(radial) * bottomCone);
       particle.speed = randomSpeed;
-      particle.maxAge = emitter.particleOverTime.maxAge;
 
       currentCirclePoint++;
     }
   } else if (emitter.shape == ParticleEmitterShape::Linear) {
 
-    for (size_t i = emitter.range.from + emitter.burst.offset; i < emitter.range.from + emitter.burst.offset + emitter.burst.count; i++) {
-      if (i >= MAX_PARTICLES) {
-        break;
-      }
-
-      Renderer::Types::Particle &particle = renderGraph.context.particlesData[i];
+    for (size_t i = first; i < last; i++) {
+      Renderer::Types::Particle &particle = spawnParticle(i);
 
       particle.position = glm::vec3(0.0f);
       // At some point convert these magic numbers into configs...
       particle.dir = glm::normalize(glm::vec3(0.0f, 0.0f, 1.0f));
       particle.speed = randomFloatBetween(0.4f, 1.0f);
-      particle.maxAge = emitter.particleOverTime.maxAge;
     }
   }
 
-  size_t first = emitter.range.from + emitter.burst.offset;
-  renderGraph.context.particlesDirtyRanges.push_back(Renderer::RenderGraph::Context::ParticleRange{.from = first, .to = first + emitter.burst.count});
+  // Only upload what was actually written.
+  if (last > first) {
+    renderGraph.context.particlesDirtyRanges.push_back(Renderer::RenderGraph::Context::ParticleRange{.from = first, .to = last});
+  }
 
   emitter.burst.offset += emitter.burst.count;
 }
-
 static void initEmitter(ParticleEmitterComponent &emitter) {
   uint32_t maxParticles = emitter.maxParticles();
 
@@ -101,7 +117,6 @@ void updateParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph) {
       if (emitter.loop) {
         emitter.time = 0;
         emitter.burst.time = 0;
-        emitter.burst.offset = 0;
         updateEmitter(emitter, renderGraph);
       } else {
         // TODO - At some point when particle emitters are able to be spawned in mid game.

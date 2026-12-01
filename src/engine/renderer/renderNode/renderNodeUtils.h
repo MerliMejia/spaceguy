@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <glm/glm.hpp>
@@ -7,11 +8,8 @@
 
 namespace Renderer {
 namespace RenderNodeUtils {
-inline vk::raii::ShaderModule createShaderModule(const std::vector<char> &code,
-                                                 vk::raii::Device &device) {
-  vk::ShaderModuleCreateInfo createInfo{
-      .codeSize = code.size(),
-      .pCode = reinterpret_cast<const uint32_t *>(code.data())};
+inline vk::raii::ShaderModule createShaderModule(const std::vector<char> &code, vk::raii::Device &device) {
+  vk::ShaderModuleCreateInfo createInfo{.codeSize = code.size(), .pCode = reinterpret_cast<const uint32_t *>(code.data())};
 
   return vk::raii::ShaderModule{device, createInfo};
 }
@@ -30,25 +28,13 @@ struct DefaultVertex {
   glm::vec2 uv;
 
   static vk::VertexInputBindingDescription getBindingDescription() {
-    return {.binding = 0,
-            .stride = sizeof(DefaultVertex),
-            .inputRate = vk::VertexInputRate::eVertex};
+    return {.binding = 0, .stride = sizeof(DefaultVertex), .inputRate = vk::VertexInputRate::eVertex};
   }
-  static std::array<vk::VertexInputAttributeDescription, 3>
-  getAttributeDescriptions() {
+  static std::array<vk::VertexInputAttributeDescription, 3> getAttributeDescriptions() {
     return {{
-        {.location = 0,
-         .binding = 0,
-         .format = vk::Format::eR32G32Sfloat,
-         .offset = offsetof(DefaultVertex, pos)},
-        {.location = 1,
-         .binding = 0,
-         .format = vk::Format::eR32G32B32Sfloat,
-         .offset = offsetof(DefaultVertex, color)},
-        {.location = 2,
-         .binding = 0,
-         .format = vk::Format::eR32G32Sfloat,
-         .offset = offsetof(DefaultVertex, uv)},
+        {.location = 0, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(DefaultVertex, pos)},
+        {.location = 1, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(DefaultVertex, color)},
+        {.location = 2, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(DefaultVertex, uv)},
     }};
   }
 };
@@ -70,6 +56,11 @@ struct RenderCall {
   uint32_t indexCount = 0;
   uint32_t instanceCount = 1;
   std::function<void()> updatePushConstants;
+};
+
+struct ComputeCall {
+  std::function<void()> updatePushConstants;
+  uint32_t count = 0;
 };
 } // namespace RenderNodeUtils
 } // namespace Renderer

@@ -311,11 +311,14 @@ struct VConfig {
 
     commandBuffer.bindPipeline(vk::PipelineBindPoint::eCompute, node.pipeline);
 
-    if (node.usePushConstants) {
-      node.updatePushConstants();
+    for (auto &computeCall : node.computeCalls) {
+      if (node.usePushConstants) {
+        computeCall.updatePushConstants();
+        commandBuffer.pushConstants(*pipelineLayout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(Shaders::PushConstantsBank::PushConstantData),
+                                    &context.pushConstantBank);
+      }
 
-      commandBuffer.pushConstants(*pipelineLayout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(Shaders::PushConstantsBank::PushConstantData),
-                                  &context.pushConstantBank);
+      commandBuffer.dispatch((computeCall.count + 63) / 64, 1, 1);
     }
   }
 };

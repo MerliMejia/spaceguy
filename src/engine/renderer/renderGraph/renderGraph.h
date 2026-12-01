@@ -146,8 +146,6 @@ struct RenderGraph {
 
     particlesComputeNode.perFrameFunction = [&](Renderer::VSwapChain &vSwapChain, uint32_t imageIndex, uint32_t frameIndex) {
       vConfig.recordComputeCommandBuffer(particlesComputeNode, commandBuffers[frameIndex], context, frameIndex);
-
-      commandBuffers[frameIndex].dispatch((MAX_PARTICLES + 63) / 64, 1, 1);
     };
 
     depthTestNode.perFrameFunction = [&](Renderer::VSwapChain &vSwapChain, uint32_t imageIndex, uint32_t frameIndex) {

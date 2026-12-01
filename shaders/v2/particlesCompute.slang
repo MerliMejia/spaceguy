@@ -31,8 +31,8 @@ float birthShape(float x, Easing easing) {
 [numthreads(64, 1, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
 
-  uint i = id.x;
-  uint particlesCount = PushConstantsBank::getUInt(SG_PUSH_PARTICLES_COUNT_INDEX);
+  uint rangeFrom = PushConstantsBank::getUInt(SG_PUSH_PARTICLE_EMITTER_RANGE_FROM_INDEX);
+  uint emitterRangeCount = PushConstantsBank::getUInt(SG_PUSH_PARTICLE_EMITTER_RANGE_COUNT_INDEX);
   float minScale = PushConstantsBank::getFloat(SG_PUSH_EMITTER_MIN_SCALE);
   float maxScale = PushConstantsBank::getFloat(SG_PUSH_EMITTER_MAX_SCALE);
   float minOpacity = PushConstantsBank::getFloat(SG_PUSH_EMITTER_MIN_OPACITY);
@@ -42,18 +42,34 @@ void main(uint3 id: SV_DispatchThreadID) {
 
   float deltaTime = UniformBank::getFloat(SG_DELTA_TIME_INDEX);
 
-  if (i >= particlesCount)
+  uint i = rangeFrom + id.x;
+
+  if (id.x >= emitterRangeCount)
     return;
 
   Particle p = particlesPositions[i];
 
+  // Dead or never spawned: collapse it to zero size so the draw produces
+  // zero-area triangles (culled before the fragment shader), and stop simulating it.
+  if (p.maxAge <= 0.0f || p.age >= p.maxAge) {
+    p.scale = 0.0f;
+    p.opacity = 0.0f;
+    particlesPositions[i] = p;
+    return;
+  }
+
   p.position += p.dir * p.speed * deltaTime;
   p.age += deltaTime;
 
-  p.t = p.age / p.maxAge;
+  // maxAge > 0 is guaranteed above, so this can't be NaN/inf.
+  p.t = saturate(p.age / p.maxAge);
 
-  float whereInFadeScale = min(saturate(p.t / fadeIn), 1.0f);
-  float whereInFadeOpacity = min(saturate(p.t / fadeIn), saturate((1 - p.t) / fadeOut));
+  // Configs may set these to 0; keep the divisions finite.
+  float safeFadeIn = max(fadeIn, 1e-4f);
+  float safeFadeOut = max(fadeOut, 1e-4f);
+
+  float whereInFadeScale = saturate(p.t / safeFadeIn);
+  float whereInFadeOpacity = min(saturate(p.t / safeFadeIn), saturate((1.0f - p.t) / safeFadeOut));
   float scaleWeight = birthShape(whereInFadeScale, Easing::EaseOut);
   float opacityWeight = birthShape(whereInFadeOpacity, Easing::Smooth);
 
