@@ -106,13 +106,13 @@ struct AnimatedMesh {
 
 struct Particle {
   glm::vec3 position = glm::vec3(0.0f);
-  float speed = 1.0f;
+  float speed = 0.0f;
   glm::vec3 dir = glm::vec3(0.0f);
   float age = 0.0f;
-  float maxAge = 1.0f;
-  float t = 0.0f;
-  float scale = 1.0f;
-  float opacity = 1.0f;
+  float maxAge = 0.0f;
+  float t = 2.0f;
+  float scale = 0.0f;
+  float opacity = 0.0f;
 };
 } // namespace Types
 } // namespace Renderer

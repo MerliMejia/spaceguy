@@ -18,7 +18,7 @@ struct OrbitCamera {
   float fovY = 0;
   float clipStart = 0;
   float clipEnd = 0;
-  float distance = 5.0f;
+  float distance = 20.0f;
   float yaw = 0.0f;
   float pitch = 0.0f;
   float orbitSen = 0.005f;
@@ -29,9 +29,7 @@ struct OrbitCamera {
 
   void init(GLFWwindow *window);
 
-  void update(uint32_t width, uint32_t height,
-              Renderer::Shaders::UniformBank::Data &uniformsBank,
-              GLFWwindow *window);
+  void update(uint32_t width, uint32_t height, Renderer::Shaders::UniformBank::Data &uniformsBank, GLFWwindow *window);
 };
 } // namespace Camera
 } // namespace Input

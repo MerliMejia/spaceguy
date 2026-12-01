@@ -2,5 +2,5 @@
 
 #include "engine/renderer/renderGraph/renderGraph.h"
 
-void initParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph);
+void initParticlesSystem();
 void updateParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph);

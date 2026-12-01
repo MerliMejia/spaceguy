@@ -8,6 +8,7 @@
 #include "utils/types.h"
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 
 int32_t usedParticles = 0;
 std::vector<Renderer::RenderGraph::Context::ParticleRange> freeToUseParticles;
@@ -60,7 +61,7 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
       particle.position = glm::vec3(0.0f);
       // At some point convert these magic numbers into configs...
       particle.dir = glm::normalize(glm::vec3(0.0f, 0.0f, 1.0f));
-      particle.speed = 1.0f;
+      particle.speed = randomFloatBetween(0.4f, 1.0f);
       particle.maxAge = emitter.particleOverTime.maxAge;
     }
   }
@@ -71,20 +72,22 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
   emitter.burst.offset += emitter.burst.count;
 }
 
-static void initEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGraph::RenderGraph &renderGraph) {
+static void initEmitter(ParticleEmitterComponent &emitter) {
   uint32_t maxParticles = emitter.maxParticles();
+
+  if (usedParticles + maxParticles > MAX_PARTICLES) {
+    throw std::runtime_error("TRYING TO ADD MORE THAN SUPPORTED MAX_PARTICLES");
+  }
 
   emitter.range.from = usedParticles;
   emitter.range.to = usedParticles + maxParticles;
   usedParticles += maxParticles;
-
-  updateEmitter(emitter, renderGraph);
 }
 
-void initParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph) {
+void initParticlesSystem() {
 
   for (auto &emitter : resources.particleEmitters) {
-    initEmitter(emitter, renderGraph);
+    initEmitter(emitter);
   }
 }
 

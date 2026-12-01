@@ -127,22 +127,22 @@ int main() {
       particleEmitter.particleMesh = &particleMesh;
       particleEmitter.direction = glm::vec3(0.0f, 0.0f, -1.0f);
       particleEmitter.shape = ParticleEmitterShape::Linear;
-      particleEmitter.duration = 6.0f;
-      particleEmitter.burst.count = 1;
-      particleEmitter.burst.rate = 2.0f;
-      particleEmitter.loop = true;
+      particleEmitter.duration = 2.0f;
+      particleEmitter.burst.count = 2;
+      particleEmitter.burst.rate = 0.5f;
+      particleEmitter.loop = false;
       particleEmitter.textureIndex = particleTexture->index;
-      particleEmitter.particleOverTime.maxAge = 3.0f;
+      particleEmitter.particleOverTime.maxAge = 2.0f;
       particleEmitter.particleOverTime.fadeIn = 1.0f;
-      particleEmitter.particleOverTime.maxScale = 2.0f;
-      particleEmitter.particleOverTime.minScale = 1.0f;
+      particleEmitter.particleOverTime.maxScale = 4.0f;
+      particleEmitter.particleOverTime.minScale = 0.5f;
 
       TransformComponent &peTc = addTransform(peEntity);
       peTc.model = transformToModel(peTransform.position, peTransform.rotation, peTransform.scale);
 
       Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, peTc.modelIndex, peTc.model);
 
-      initParticlesSystem(renderer.renderGraph);
+      initParticlesSystem();
       initAnimations(renderer.renderGraph.context.vertAnimSSBankData, renderer.renderGraph.context.vertAnimSBBankAllocations, renderer.vDevice,
                      renderer.renderGraph.commandPool);
     };
