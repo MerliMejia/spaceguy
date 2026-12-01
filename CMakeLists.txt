@@ -32,6 +32,7 @@ add_executable(spaceguy
     src/engine/blender/v2/importer.cpp
     src/engine/input/orbitCamera.cpp
     src/systems/particlesSystem.cpp
+    src/gameplay/world.cpp
 )
 
 # Slang -> SPIR-V

@@ -1,16 +1,16 @@
 
-#include "../shaders/v2/banks_shared.h"
 #include "engine/blender/v2/importer.h"
 #include "engine/input/orbitCamera.h"
 #include "engine/renderer/images/vTexture.h"
 #include "engine/renderer/shaders/shaders.h"
 #include "engine/renderer/vRenderer.h"
+#include "gameplay/configs.h"
+#include "gameplay/world.h"
 #include "glm/ext/vector_float3.hpp"
 #include "glm/fwd.hpp"
 #include "systems/animationSystem.h"
 #include "systems/particlesSystem.h"
 #include "systems/resourceManagementSystem.h"
-#include "systems/sceneContext.h"
 #include "utils/generators.h"
 #include "utils/math.h"
 #include "utils/time.h"
@@ -23,10 +23,8 @@
 #include <iostream>
 
 Renderer::VRenderer renderer;
-auto worldData = Blender::V2::loadWorldData();
 
-Renderer::Types::Mesh floorMesh;
-Renderer::Images::VTexture *floorDiffuse;
+Gameplay::World world;
 
 Renderer::Types::Mesh particleMesh;
 Renderer::Images::VTexture *particleTexture;
@@ -36,44 +34,18 @@ Renderer::Images::VTexture *guyDiffuse;
 BasicGameObject guyGameObject;
 BasicGameObject guyGameObject2;
 
-Input::Camera::OrbitCamera camera;
-
 // Testing...
-int peEntity = -1;
+int dustParticleEmitter1 = -1;
 
 int main() {
   try {
     renderer.onInit = [&]() {
-      sceneContext.cameraPosition = worldData.camera.transform.position;
-      sceneContext.cameraLookAt = worldData.camera.direction;
-      sceneContext.cameraFovY = worldData.camera.fovY;
-      sceneContext.cameraClipStart = worldData.camera.clipStart;
-      sceneContext.cameraClipEnd = worldData.camera.clipEnd;
-
-      camera.position = worldData.camera.transform.position;
-      camera.direction = worldData.camera.direction;
-      camera.fovY = worldData.camera.fovY;
-      camera.clipStart = worldData.camera.clipStart;
-      camera.clipEnd = worldData.camera.clipEnd;
-
-      camera.init(renderer.window.handler);
-
-      glm::vec3 sunColorIntensity = glm::vec3{0.6f, 0.6f, 0.6f};
-      glm::vec3 sunPosition = glm::vec3(10.7f, -24.6f, 17.0f);
-
       auto &uniformsBank = renderer.renderGraph.context.globalUniformBufferData.data;
       auto &pushConstantsBank = renderer.renderGraph.context.pushConstantBank;
 
-      camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
+      Gameplay::initWorld(world, renderer.window.handler, renderer, uniformsBank);
 
-      ViewProjMatrices sun = computeSunMatrices(sunPosition, glm::vec3{0.0f, 0.0f, 3.5f}, // sphere center
-                                                29.0f,                                    // R
-                                                5.0f);                                    // margin
-
-      Renderer::Shaders::UniformBank::setFloat3(uniformsBank, SG_SUN_POS_INDEX, sunPosition);
-      Renderer::Shaders::UniformBank::setFloat3(uniformsBank, SG_SUN_INTENSITY_INDEX, sunColorIntensity);
-      Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, SG_SUN_VIEW_INDEX, sun.view);
-      Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, SG_SUN_PROJ_INDEX, sun.proj);
+      world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
       Blender::V2::BlenderModel guyModel = loadAnimatedModel("assets/guy_v2.3d");
 
@@ -96,18 +68,6 @@ int main() {
       guyGameObject2 = createAnimatedGameObject(guyModel, guyMesh, guyModel.globalPositionOffset * 2, guy2Transform, uniformsBank,
                                                 renderer.renderGraph.commandPool, renderer.vDevice, guyDiffuse->index);
 
-      Blender::V2::BlenderModel floorModel = Blender::V2::loadModel("assets/floor_v2.3d");
-
-      floorDiffuse = renderer.renderGraph.vTextureManager.createTexture(floorModel.texturePath.string(), renderer.vDevice, renderer.renderGraph.commandPool,
-                                                                        renderer.vDevice.graphicsQueue);
-
-      glm::quat floorOrientation{glm::radians(worldData.floor.rotation)};
-      glm::mat4 floorModelMatrix = transformToModel(worldData.floor.position, floorOrientation, worldData.floor.scale);
-
-      Transform tc = modelToTransform(floorModelMatrix);
-
-      createBasicGameObject(floorModel, floorMesh, tc, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, floorDiffuse->index);
-
       auto dustBlenderModel = Blender::V2::loadModel("assets/kkh_dust_particle_v2.3d");
 
       particleMesh =
@@ -116,29 +76,20 @@ int main() {
       particleTexture = renderer.renderGraph.vTextureManager.createTexture(dustBlenderModel.texturePath.string(), renderer.vDevice,
                                                                            renderer.renderGraph.commandPool, renderer.vDevice.graphicsQueue);
 
-      Transform peTransform;
-      peTransform.position = glm::vec3{0.0f, 0.0f, 0.2f};
-      peTransform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-      peTransform.scale = glm::vec3(1.0f);
+      // Dust particle 1
+      Transform dustParticleTransform1;
+      dustParticleTransform1.position = glm::vec3{0.0f, 0.0f, 0.2f};
+      dustParticleTransform1.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+      dustParticleTransform1.scale = glm::vec3(1.0f);
 
-      peEntity = createEntity();
-      ParticleEmitterComponent &particleEmitter = addParticleEmitterComponent(peEntity);
-
+      dustParticleEmitter1 = createEntity();
+      ParticleEmitterComponent &particleEmitter = addParticleEmitterComponent(dustParticleEmitter1);
       particleEmitter.particleMesh = &particleMesh;
-      particleEmitter.direction = glm::vec3(0.0f, 0.0f, -1.0f);
-      particleEmitter.shape = ParticleEmitterShape::Linear;
-      particleEmitter.duration = 2.0f;
-      particleEmitter.burst.count = 2;
-      particleEmitter.burst.rate = 0.5f;
-      particleEmitter.loop = false;
       particleEmitter.textureIndex = particleTexture->index;
-      particleEmitter.particleOverTime.maxAge = 2.0f;
-      particleEmitter.particleOverTime.fadeIn = 1.0f;
-      particleEmitter.particleOverTime.maxScale = 4.0f;
-      particleEmitter.particleOverTime.minScale = 0.5f;
+      Gameplay::Configs::setDustParticleEmitter(particleEmitter);
 
-      TransformComponent &peTc = addTransform(peEntity);
-      peTc.model = transformToModel(peTransform.position, peTransform.rotation, peTransform.scale);
+      TransformComponent &peTc = addTransform(dustParticleEmitter1);
+      peTc.model = transformToModel(dustParticleTransform1.position, dustParticleTransform1.rotation, dustParticleTransform1.scale);
 
       Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, peTc.modelIndex, peTc.model);
 
@@ -167,7 +118,7 @@ int main() {
         isKeyPressed = false;
       }
 
-      if (auto *tc = tryGetTransform(peEntity)) {
+      if (auto *tc = tryGetTransform(dustParticleEmitter1)) {
         Transform t = modelToTransform(tc->model);
 
         rotateTransform(t, 1.0f, glm::vec3(0.0f, 0.0f, 1.0f), timeState.deltaTime);
@@ -181,7 +132,7 @@ int main() {
         Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, tc->modelIndex, tc->model);
       }
 
-      camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
+      world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
       updateParticlesSystem(renderer.renderGraph);
       updateAnimations();
