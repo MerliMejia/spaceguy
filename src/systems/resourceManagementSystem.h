@@ -35,8 +35,20 @@ struct TransformComponent {
   int modelIndex = -1;
 };
 
+struct AnimationTransition {
+  bool isTransitioning = false;
+  uint32_t activeFrame = 0;
+  float animationTimeSeconds = 0.0f;
+  float animationPlaySpeed = 1.0f;
+  uint32_t startPose = -1;
+  uint32_t nextPose = -1;
+  float duration = 0.2f;
+  uint32_t nextActiveAnimation = -1;
+};
+
 struct AnimationComponent {
   int entity = -1;
+  AnimationTransition transition{};
   uint32_t activeAnimation = 0;
   uint32_t activeFrame = 0;
   float animationTimeSeconds = 0.0f;

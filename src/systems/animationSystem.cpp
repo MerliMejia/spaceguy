@@ -1,6 +1,7 @@
 #include "animationSystem.h"
 #include "../utils/math.h"
 #include "../utils/time.h"
+#include "glm/common.hpp"
 #include "resourceManagementSystem.h"
 
 #include <cstdint>
@@ -9,29 +10,22 @@
 std::vector<Blender::V2::BlenderModel> animatedModels;
 static uint32_t globalPositionOffset = 0;
 
-static float getCurrentBlenderFrame(const AnimationComponent &animation,
-                                    const Renderable &renderable,
-                                    const AnimationClipGpu &clip) {
+static float getCurrentBlenderFrame(const AnimationComponent &animation, const Renderable &renderable, const AnimationClipGpu &clip) {
 
-  return static_cast<float>(clip.startFrame) +
-         animation.animationTimeSeconds * renderable.animatedMeshV2->fps;
+  return static_cast<float>(clip.startFrame) + animation.animationTimeSeconds * renderable.animatedMeshV2->fps;
 }
 
 static void updateAnimation(int entity) {
   Renderable &renderable = getRenderable(entity);
   AnimationComponent &animation = getAnimation(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::Animated ||
-      renderable.animatedMeshV2 == nullptr ||
-      renderable.animatedMeshV2->animations.empty()) {
+  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
     return;
   }
 
-  const AnimationClipGpu &clip =
-      renderable.animatedMeshV2->animations[animation.activeAnimation];
+  const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
 
-  const float durationFrames =
-      static_cast<float>(clip.endFrame - clip.startFrame);
+  const float durationFrames = static_cast<float>(clip.endFrame - clip.startFrame);
 
   if (durationFrames <= 0.0f) {
     animation.activeFrame = static_cast<uint32_t>(clip.startFrame);
@@ -40,8 +34,7 @@ static void updateAnimation(int entity) {
 
   const float durationSeconds = durationFrames / renderable.animatedMeshV2->fps;
 
-  animation.animationTimeSeconds +=
-      timeState.deltaTime * animation.animationPlaySpeed;
+  animation.animationTimeSeconds += timeState.deltaTime * animation.animationPlaySpeed;
 
   if (clip.loop) {
     while (animation.animationTimeSeconds >= durationSeconds) {
@@ -61,23 +54,19 @@ static void updateAnimation(int entity) {
     }
   }
 
-  const float currentFrame =
-      getCurrentBlenderFrame(animation, renderable, clip);
+  const float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
   animation.activeFrame = static_cast<uint32_t>(currentFrame);
 }
 
-static TransformAnimationDataFromObject
-getTransformAnimationDataFromEntity(int entity, const Renderable &renderable) {
+static TransformAnimationDataFromObject getTransformAnimationDataFromEntity(int entity, const Renderable &renderable) {
   const AnimationComponent &animation = getAnimation(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::TransformAnimated ||
-      renderable.transformAnimatedMesh == nullptr ||
+  if (renderable.renderKind != ObjectRenderKind::TransformAnimated || renderable.transformAnimatedMesh == nullptr ||
       renderable.transformAnimatedMesh->animations.empty()) {
     return {};
   }
 
-  const AnimationClipGpu &clip =
-      renderable.transformAnimatedMesh->animations[animation.activeAnimation];
+  const AnimationClipGpu &clip = renderable.transformAnimatedMesh->animations[animation.activeAnimation];
 
   const uint32_t first = clip.firstKeyPose;
   const uint32_t count = clip.keyPoseCount;
@@ -86,16 +75,13 @@ getTransformAnimationDataFromEntity(int entity, const Renderable &renderable) {
     return {};
   }
 
-  const float currentFrame =
-      static_cast<float>(clip.startFrame) +
-      animation.animationTimeSeconds * renderable.transformAnimatedMesh->fps;
+  const float currentFrame = static_cast<float>(clip.startFrame) + animation.animationTimeSeconds * renderable.transformAnimatedMesh->fps;
 
   uint32_t previousIndex = 0;
   uint32_t nextIndex = count - 1;
 
   for (uint32_t i = 0; i < count; ++i) {
-    const TransformAnimationKeyPoseGPU &pose =
-        renderable.transformAnimatedMesh->keyPoses[first + i];
+    const TransformAnimationKeyPoseGPU &pose = renderable.transformAnimatedMesh->keyPoses[first + i];
 
     if (static_cast<float>(pose.blenderFrame) <= currentFrame) {
       previousIndex = i;
@@ -107,18 +93,14 @@ getTransformAnimationDataFromEntity(int entity, const Renderable &renderable) {
     }
   }
 
-  const TransformAnimationKeyPoseGPU &previous =
-      renderable.transformAnimatedMesh->keyPoses[first + previousIndex];
+  const TransformAnimationKeyPoseGPU &previous = renderable.transformAnimatedMesh->keyPoses[first + previousIndex];
 
-  const TransformAnimationKeyPoseGPU &next =
-      renderable.transformAnimatedMesh->keyPoses[first + nextIndex];
+  const TransformAnimationKeyPoseGPU &next = renderable.transformAnimatedMesh->keyPoses[first + nextIndex];
 
   float interpolation = 0.0f;
 
   if (next.blenderFrame != previous.blenderFrame) {
-    interpolation =
-        (currentFrame - static_cast<float>(previous.blenderFrame)) /
-        static_cast<float>(next.blenderFrame - previous.blenderFrame);
+    interpolation = (currentFrame - static_cast<float>(previous.blenderFrame)) / static_cast<float>(next.blenderFrame - previous.blenderFrame);
   }
 
   return TransformAnimationDataFromObject{
@@ -128,12 +110,8 @@ getTransformAnimationDataFromEntity(int entity, const Renderable &renderable) {
   };
 }
 
-static float
-getCurrentTransformBlenderFrame(const AnimationComponent &animation,
-                                const Renderable &renderable,
-                                const AnimationClipGpu &clip) {
-  return static_cast<float>(clip.startFrame) +
-         animation.animationTimeSeconds * renderable.transformAnimatedMesh->fps;
+static float getCurrentTransformBlenderFrame(const AnimationComponent &animation, const Renderable &renderable, const AnimationClipGpu &clip) {
+  return static_cast<float>(clip.startFrame) + animation.animationTimeSeconds * renderable.transformAnimatedMesh->fps;
 }
 
 static void updateTransformAnimation(int entity) {
@@ -141,34 +119,28 @@ static void updateTransformAnimation(int entity) {
   AnimationComponent &animation = getAnimation(entity);
   TransformComponent &transformComponent = getTransform(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::TransformAnimated ||
-      renderable.transformAnimatedMesh == nullptr ||
+  if (renderable.renderKind != ObjectRenderKind::TransformAnimated || renderable.transformAnimatedMesh == nullptr ||
       renderable.transformAnimatedMesh->animations.empty()) {
     return;
   }
 
-  if (animation.activeAnimation >=
-      renderable.transformAnimatedMesh->animations.size()) {
+  if (animation.activeAnimation >= renderable.transformAnimatedMesh->animations.size()) {
     animation.activeAnimation = 0;
     animation.animationTimeSeconds = 0.0f;
   }
 
-  const AnimationClipGpu &clip =
-      renderable.transformAnimatedMesh->animations[animation.activeAnimation];
+  const AnimationClipGpu &clip = renderable.transformAnimatedMesh->animations[animation.activeAnimation];
 
-  const float durationFrames =
-      static_cast<float>(clip.endFrame - clip.startFrame);
+  const float durationFrames = static_cast<float>(clip.endFrame - clip.startFrame);
 
   if (durationFrames <= 0.0f) {
     animation.activeFrame = static_cast<uint32_t>(clip.startFrame);
     return;
   }
 
-  const float durationSeconds =
-      durationFrames / renderable.transformAnimatedMesh->fps;
+  const float durationSeconds = durationFrames / renderable.transformAnimatedMesh->fps;
 
-  animation.animationTimeSeconds +=
-      timeState.deltaTime * animation.animationPlaySpeed;
+  animation.animationTimeSeconds += timeState.deltaTime * animation.animationPlaySpeed;
 
   if (clip.loop) {
     while (animation.animationTimeSeconds >= durationSeconds) {
@@ -188,12 +160,10 @@ static void updateTransformAnimation(int entity) {
     }
   }
 
-  const float currentFrame =
-      getCurrentTransformBlenderFrame(animation, renderable, clip);
+  const float currentFrame = getCurrentTransformBlenderFrame(animation, renderable, clip);
   animation.activeFrame = static_cast<uint32_t>(currentFrame);
 
-  TransformAnimationDataFromObject animationData =
-      getTransformAnimationDataFromEntity(entity, renderable);
+  TransformAnimationDataFromObject animationData = getTransformAnimationDataFromEntity(entity, renderable);
 
   glm::mat4 transform{1.0f};
   transform = glm::translate(transform, animationData.location);
@@ -204,11 +174,26 @@ static void updateTransformAnimation(int entity) {
   transformComponent.model = transformComponent.baseModel * transform;
 }
 
+static void updateTransitionAnimation(int entity) {
+  Renderable &renderable = getRenderable(entity);
+  AnimationComponent &animation = getAnimation(entity);
+
+  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
+    return;
+  }
+
+  animation.transition.animationTimeSeconds += timeState.deltaTime * animation.transition.animationPlaySpeed;
+
+  if (animation.transition.animationTimeSeconds >= animation.transition.duration) {
+    animation.activeAnimation = animation.transition.nextActiveAnimation;
+    animation.animationTimeSeconds = 0.0f;
+    animation.transition.isTransitioning = false;
+  }
+}
+
 void updateAttachmentAnimations() {
-  for (AttachmentAnimationComponent &attachment :
-       resources.attachmentAnimationComponents) {
-    if (!isEntityAlive(attachment.entity) ||
-        !isEntityAlive(attachment.parentEntity)) {
+  for (AttachmentAnimationComponent &attachment : resources.attachmentAnimationComponents) {
+    if (!isEntityAlive(attachment.entity) || !isEntityAlive(attachment.parentEntity)) {
       continue;
     }
 
@@ -219,31 +204,25 @@ void updateAttachmentAnimations() {
       continue;
     }
 
-    const Renderer::Types::AnimatedMesh &mesh =
-        *parentRenderable.animatedMeshV2;
+    const Renderer::Types::AnimatedMesh &mesh = *parentRenderable.animatedMeshV2;
 
     if (parentAnimation.activeAnimation >= mesh.animations.size()) {
       continue;
     }
 
-    const AnimationClipGpu &clip =
-        mesh.animations[parentAnimation.activeAnimation];
+    const AnimationClipGpu &clip = mesh.animations[parentAnimation.activeAnimation];
 
-    if (attachment.attachmentIndex < 0 ||
-        static_cast<size_t>(attachment.attachmentIndex) >=
-            clip.attachments.size()) {
+    if (attachment.attachmentIndex < 0 || static_cast<size_t>(attachment.attachmentIndex) >= clip.attachments.size()) {
       continue;
     }
 
-    const auto &keyPoses =
-        clip.attachments[attachment.attachmentIndex].keyPoses;
+    const auto &keyPoses = clip.attachments[attachment.attachmentIndex].keyPoses;
 
     if (keyPoses.empty()) {
       continue;
     }
 
-    const float currentFrame = static_cast<float>(clip.startFrame) +
-                               parentAnimation.animationTimeSeconds * mesh.fps;
+    const float currentFrame = static_cast<float>(clip.startFrame) + parentAnimation.animationTimeSeconds * mesh.fps;
 
     size_t previousIndex = 0;
     size_t nextIndex = keyPoses.size() - 1;
@@ -265,28 +244,22 @@ void updateAttachmentAnimations() {
     float interpolation = 0.0f;
 
     if (next.blenderFrame != previous.blenderFrame) {
-      interpolation =
-          (currentFrame - static_cast<float>(previous.blenderFrame)) /
-          static_cast<float>(next.blenderFrame - previous.blenderFrame);
+      interpolation = (currentFrame - static_cast<float>(previous.blenderFrame)) / static_cast<float>(next.blenderFrame - previous.blenderFrame);
 
       interpolation = glm::clamp(interpolation, 0.0f, 1.0f);
     }
 
-    const glm::vec3 location =
-        glm::mix(previous.location, next.location, interpolation);
+    const glm::vec3 location = glm::mix(previous.location, next.location, interpolation);
 
-    const glm::quat rotation = glm::normalize(
-        glm::slerp(previous.rotation, next.rotation, interpolation));
+    const glm::quat rotation = glm::normalize(glm::slerp(previous.rotation, next.rotation, interpolation));
 
     const glm::vec3 scale = glm::mix(previous.scale, next.scale, interpolation);
 
     TransformComponent &attachmentTransform = getTransform(attachment.entity);
 
-    const TransformComponent &parentTransform =
-        getTransform(attachment.parentEntity);
+    const TransformComponent &parentTransform = getTransform(attachment.parentEntity);
 
-    const glm::mat4 localTransform =
-        transformToModel(location, rotation, scale);
+    const glm::mat4 localTransform = transformToModel(location, rotation, scale);
 
     attachmentTransform.model = parentTransform.model * localTransform;
   }
@@ -308,9 +281,7 @@ Blender::V2::BlenderModel loadAnimatedModel(std::string path) {
   return newModel;
 }
 
-void initAnimations(std::vector<glm::vec4> &vertAnimSSBankData,
-                    Renderer::BufferAllocation &vertAnimSBBankAllocations,
-                    Renderer::VDevice &vDevice,
+void initAnimations(std::vector<glm::vec4> &vertAnimSSBankData, Renderer::BufferAllocation &vertAnimSBBankAllocations, Renderer::VDevice &vDevice,
                     vk::raii::CommandPool &commandPool) {
   vertAnimSSBankData.reserve(SG_STORAGE_ANIMATION_SLOTS);
 
@@ -330,10 +301,8 @@ void initAnimations(std::vector<glm::vec4> &vertAnimSSBankData,
     }
   }
 
-  vertAnimSBBankAllocations = Renderer::createDeviceLocalBuffer<glm::vec4>(
-      vDevice, commandPool, vertAnimSSBankData,
-      vk::BufferUsageFlagBits::eStorageBuffer |
-          vk::BufferUsageFlagBits::eTransferDst);
+  vertAnimSBBankAllocations = Renderer::createDeviceLocalBuffer<glm::vec4>(vDevice, commandPool, vertAnimSSBankData,
+                                                                           vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst);
 
   vertAnimSSBankData.clear();
   animatedModels.clear();
@@ -343,7 +312,11 @@ void updateAnimations() {
   for (AnimationComponent &animation : resources.animations) {
     if (!isEntityAlive(animation.entity))
       continue;
-    updateAnimation(animation.entity);
+    if (!animation.transition.isTransitioning) {
+      updateAnimation(animation.entity);
+    } else {
+      updateTransitionAnimation(animation.entity);
+    }
     updateAttachmentAnimations();
     updateTransformAnimation(animation.entity);
   }
@@ -353,14 +326,11 @@ AnimationDataFromObject getAnimationDataFromEntity(int entity) {
   const Renderable &renderable = getRenderable(entity);
   const AnimationComponent &animation = getAnimation(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::Animated ||
-      renderable.animatedMeshV2 == nullptr ||
-      renderable.animatedMeshV2->animations.empty()) {
+  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
     return {};
   }
 
-  const AnimationClipGpu &clip =
-      renderable.animatedMeshV2->animations[animation.activeAnimation];
+  const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
 
   const uint32_t first = clip.firstKeyPose;
   const uint32_t count = clip.keyPoseCount;
@@ -369,15 +339,13 @@ AnimationDataFromObject getAnimationDataFromEntity(int entity) {
     return {};
   }
 
-  const float currentFrame =
-      getCurrentBlenderFrame(animation, renderable, clip);
+  const float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
 
   uint32_t previousIndex = 0;
   uint32_t nextIndex = count - 1;
 
   for (uint32_t i = 0; i < count; ++i) {
-    const AnimationKeyPoseGpu &pose =
-        renderable.animatedMeshV2->keyPoses[first + i];
+    const AnimationKeyPoseGpu &pose = renderable.animatedMeshV2->keyPoses[first + i];
 
     if (static_cast<float>(pose.blenderFrame) <= currentFrame) {
       previousIndex = i;
@@ -389,18 +357,14 @@ AnimationDataFromObject getAnimationDataFromEntity(int entity) {
     }
   }
 
-  const AnimationKeyPoseGpu &previousPose =
-      renderable.animatedMeshV2->keyPoses[first + previousIndex];
+  const AnimationKeyPoseGpu &previousPose = renderable.animatedMeshV2->keyPoses[first + previousIndex];
 
-  const AnimationKeyPoseGpu &nextPose =
-      renderable.animatedMeshV2->keyPoses[first + nextIndex];
+  const AnimationKeyPoseGpu &nextPose = renderable.animatedMeshV2->keyPoses[first + nextIndex];
 
   float interpolation = 0.0f;
 
   if (nextPose.blenderFrame != previousPose.blenderFrame) {
-    interpolation =
-        (currentFrame - static_cast<float>(previousPose.blenderFrame)) /
-        static_cast<float>(nextPose.blenderFrame - previousPose.blenderFrame);
+    interpolation = (currentFrame - static_cast<float>(previousPose.blenderFrame)) / static_cast<float>(nextPose.blenderFrame - previousPose.blenderFrame);
   }
 
   return AnimationDataFromObject{
@@ -410,50 +374,72 @@ AnimationDataFromObject getAnimationDataFromEntity(int entity) {
   };
 }
 
+AnimationDataFromObject getTransitionAnimationDataFromEntity(int entity) {
+  const Renderable &renderable = getRenderable(entity);
+  const AnimationComponent &animation = getAnimation(entity);
+
+  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
+    return {};
+  }
+
+  const AnimationKeyPoseGpu &previousPose = renderable.animatedMeshV2->keyPoses[animation.transition.startPose];
+
+  const AnimationKeyPoseGpu &nextPose = renderable.animatedMeshV2->keyPoses[animation.transition.nextPose];
+
+  float interpolation = animation.transition.animationTimeSeconds / animation.transition.duration;
+  interpolation = glm::clamp(interpolation, 0.f, 1.0f);
+
+  return AnimationDataFromObject{
+      .previousPositionOffset = previousPose.positionOffset,
+      .nextPositionOffset = nextPose.positionOffset,
+      .interpolation = interpolation,
+  };
+}
+
+bool hasTransitionAnimationEnded(int entity) {
+  const AnimationComponent &animation = getAnimation(entity);
+
+  if (!animation.transition.isTransitioning) {
+    return true;
+  }
+
+  return animation.transition.animationTimeSeconds >= animation.transition.duration;
+}
+
 bool hasActiveAnimationEnded(int entity) {
   const Renderable &renderable = getRenderable(entity);
   const AnimationComponent &animation = getAnimation(entity);
 
   if (renderable.renderKind == ObjectRenderKind::Animated) {
-    if (renderable.animatedMeshV2 == nullptr ||
-        renderable.animatedMeshV2->animations.empty() ||
-        animation.activeAnimation >=
-            renderable.animatedMeshV2->animations.size()) {
+    if (renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty() ||
+        animation.activeAnimation >= renderable.animatedMeshV2->animations.size()) {
       return false;
     }
 
-    const AnimationClipGpu &clip =
-        renderable.animatedMeshV2->animations[animation.activeAnimation];
+    const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
 
     if (clip.loop) {
       return false;
     }
 
-    const float durationSeconds =
-        static_cast<float>(clip.endFrame - clip.startFrame) /
-        renderable.animatedMeshV2->fps;
+    const float durationSeconds = static_cast<float>(clip.endFrame - clip.startFrame) / renderable.animatedMeshV2->fps;
 
     return animation.animationTimeSeconds >= durationSeconds;
   }
 
   if (renderable.renderKind == ObjectRenderKind::TransformAnimated) {
-    if (renderable.transformAnimatedMesh == nullptr ||
-        renderable.transformAnimatedMesh->animations.empty() ||
-        animation.activeAnimation >=
-            renderable.transformAnimatedMesh->animations.size()) {
+    if (renderable.transformAnimatedMesh == nullptr || renderable.transformAnimatedMesh->animations.empty() ||
+        animation.activeAnimation >= renderable.transformAnimatedMesh->animations.size()) {
       return false;
     }
 
-    const AnimationClipGpu &clip =
-        renderable.transformAnimatedMesh->animations[animation.activeAnimation];
+    const AnimationClipGpu &clip = renderable.transformAnimatedMesh->animations[animation.activeAnimation];
 
     if (clip.loop) {
       return false;
     }
 
-    const float durationSeconds =
-        static_cast<float>(clip.endFrame - clip.startFrame) /
-        renderable.transformAnimatedMesh->fps;
+    const float durationSeconds = static_cast<float>(clip.endFrame - clip.startFrame) / renderable.transformAnimatedMesh->fps;
 
     return animation.animationTimeSeconds >= durationSeconds;
   }
@@ -466,34 +452,52 @@ bool hasActiveAnimationReachedFrame(int entity, float frame) {
   const AnimationComponent &animation = getAnimation(entity);
 
   if (renderable.renderKind == ObjectRenderKind::Animated) {
-    if (renderable.animatedMeshV2 == nullptr ||
-        renderable.animatedMeshV2->animations.empty() ||
-        animation.activeAnimation >=
-            renderable.animatedMeshV2->animations.size()) {
+    if (renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty() ||
+        animation.activeAnimation >= renderable.animatedMeshV2->animations.size()) {
       return false;
     }
 
-    const AnimationClipGpu &clip =
-        renderable.animatedMeshV2->animations[animation.activeAnimation];
+    const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
 
     float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
     return currentFrame >= frame;
   }
 
   if (renderable.renderKind == ObjectRenderKind::TransformAnimated) {
-    if (renderable.transformAnimatedMesh == nullptr ||
-        renderable.transformAnimatedMesh->animations.empty() ||
-        animation.activeAnimation >=
-            renderable.transformAnimatedMesh->animations.size()) {
+    if (renderable.transformAnimatedMesh == nullptr || renderable.transformAnimatedMesh->animations.empty() ||
+        animation.activeAnimation >= renderable.transformAnimatedMesh->animations.size()) {
       return false;
     }
 
-    const AnimationClipGpu &clip =
-        renderable.transformAnimatedMesh->animations[animation.activeAnimation];
+    const AnimationClipGpu &clip = renderable.transformAnimatedMesh->animations[animation.activeAnimation];
 
     float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
     return currentFrame >= frame;
   }
 
   return false;
+}
+
+void transitionToAnimation(AnimationComponent &animation, Renderable &renderable, uint32_t nextAnimation) {
+  animation.transition.isTransitioning = true;
+  animation.transition.nextActiveAnimation = nextAnimation;
+  animation.transition.nextPose = renderable.animatedMeshV2->animations[nextAnimation].firstKeyPose;
+  animation.transition.animationTimeSeconds = 0.0f;
+
+  float currentFrame = animation.activeFrame;
+  uint32_t firstKeyPoseIndex = 0;
+  uint32_t firstKeyPose = renderable.animatedMeshV2->animations[animation.activeAnimation].firstKeyPose;
+  uint32_t keyPoseCount = renderable.animatedMeshV2->animations[animation.activeAnimation].keyPoseCount;
+
+  for (uint32_t i = 0; i < keyPoseCount; ++i) {
+    const AnimationKeyPoseGpu &pose = renderable.animatedMeshV2->keyPoses[firstKeyPose + i];
+
+    if (static_cast<float>(pose.blenderFrame) <= currentFrame) {
+      firstKeyPoseIndex = i;
+    } else {
+      break;
+    }
+  }
+
+  animation.transition.startPose = renderable.animatedMeshV2->animations[animation.activeAnimation].firstKeyPose + firstKeyPoseIndex;
 }

@@ -112,7 +112,10 @@ struct VRenderer {
               .updatePushConstants = [&]() {
                 auto &pushConstantsBank = renderGraph.context.pushConstantBank;
 
-                auto animationData = getAnimationDataFromEntity(renderable.entity);
+                auto &animation = getAnimation(renderable.entity);
+
+                auto animationData = animation.transition.isTransitioning ? getTransitionAnimationDataFromEntity(renderable.entity)
+                                                                          : getAnimationDataFromEntity(renderable.entity);
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_PREV_POSE_INDEX, animationData.previousPositionOffset);
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_NEXT_POSE_INDEX, animationData.nextPositionOffset);

@@ -19,6 +19,7 @@
 #include "utils/v2/animations.h"
 #include <GLFW/glfw3.h>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <glm/ext/matrix_clip_space.hpp> // orthoRH_ZO
 #include <glm/glm.hpp>
@@ -40,11 +41,6 @@ BasicGameObject guyGameObject2;
 // Testing...
 int dustParticleEmitter1 = -1;
 int dustParticleEmitter2 = -1;
-
-DecisionTreeRunner kamehaRunner{};
-DecisionNode shouldStartKameha{};
-DecisionNode startKameha{};
-DecisionNode shootKameha{};
 
 int main() {
   try {
@@ -125,56 +121,30 @@ int main() {
     };
 
     bool isKeyPressed = false;
-    bool kamehaStarted = false;
-
-    kamehaRunner.reset(&shouldStartKameha);
-    shouldStartKameha.conditions = [&]() { return kamehaStarted; };
-    shouldStartKameha.yes = &startKameha;
-
-    startKameha.execute = [&]() {
-      auto &animation = getAnimation(guyGameObject.entity);
-      auto &particleEmitter = getParticleEmitterComponent(dustParticleEmitter1);
-
-      animation.activeAnimation = Animations::Guy::kameha_start;
-
-      if (hasActiveAnimationEnded(guyGameObject.entity)) {
-        animation.animationTimeSeconds = 0;
-        return DecisionStatus::Done;
-      }
-
-      return DecisionStatus::Running;
-    };
-
-    startKameha.next = &shootKameha;
-
-    shootKameha.execute = [&]() {
-      auto &animation = getAnimation(guyGameObject.entity);
-
-      animation.activeAnimation = Animations::Guy::kameha_shoot;
-
-      if (hasActiveAnimationEnded(guyGameObject.entity)) {
-        animation.animationTimeSeconds = 0;
-        animation.activeAnimation = Animations::Guy::iddle;
-        kamehaStarted = false;
-        return DecisionStatus::Done;
-      }
-
-      return DecisionStatus::Running;
-    };
-
-    shootKameha.next = &shouldStartKameha;
+    int animationCounter = 0;
 
     renderer.onUpdate = [&]() {
       auto &uniformsBank = renderer.renderGraph.context.globalUniformBufferData.data;
       auto &pushConstantsBank = renderer.renderGraph.context.pushConstantBank;
       auto &animation = getAnimation(guyGameObject.entity);
+      auto &renderable = getRenderable(guyGameObject.entity);
 
       if (glfwGetKey(renderer.window.handler, GLFW_KEY_RIGHT) == GLFW_PRESS) {
         if (!isKeyPressed) {
-          if (!kamehaStarted) {
-            kamehaStarted = true;
+
+          if (animationCounter == 0) {
+            transitionToAnimation(animation, renderable, Animations::Guy::kameha_start);
+          } else if (animationCounter == 1) {
+            transitionToAnimation(animation, renderable, Animations::Guy::kameha_shoot);
+          } else if (animationCounter == 2) {
+            transitionToAnimation(animation, renderable, Animations::Guy::running);
+          } else if (animationCounter > 2) {
+            transitionToAnimation(animation, renderable, Animations::Guy::iddle);
+            animationCounter = 0;
           }
+
           isKeyPressed = true;
+          animationCounter++;
         }
       } else {
         isKeyPressed = false;
@@ -210,7 +180,6 @@ int main() {
 
       world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
-      kamehaRunner.tick();
       updateParticlesSystem(renderer.renderGraph);
       updateAnimations();
 
