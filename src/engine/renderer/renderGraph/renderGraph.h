@@ -354,7 +354,8 @@ struct RenderGraph {
                                                    .depthFormat = vk::Format::eD32Sfloat,
                                                    .samples = vk::SampleCountFlagBits::e4,
                                                    .useMultiSampling = true,
-                                                   .cullMode = vk::CullModeFlagBits::eNone},
+                                                   .cullMode = vk::CullModeFlagBits::eNone,
+                                                   .depthWriteEnable = vk::False},
         {RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Vertex, .name = "vertMain"},
          RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Fragment, .name = "fragMain"}});
   }
