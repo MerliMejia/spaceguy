@@ -144,6 +144,7 @@ struct GravityComponent {
 struct ParticleBurst {
   float rate = 1.0f;
   float time = 0.0f;
+  float lastBurst = 0.0f;
   uint32_t offset = 0;
   uint32_t count = 1;
 };

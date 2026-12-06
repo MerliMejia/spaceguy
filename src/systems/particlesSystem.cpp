@@ -111,7 +111,11 @@ void updateParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph) {
   for (auto &emitter : resources.particleEmitters) {
     emitter.time += timeState.deltaTime;
 
-    // std::cout << "EMITER TIME: " << emitter.time << std::endl;
+    if (emitter.time >= emitter.duration && emitter.burst.lastBurst > 0 && emitter.time - emitter.burst.lastBurst >= emitter.particleOverTime.maxAge &&
+        emitter.loop == false) {
+      emitter.visible = false;
+      continue;
+    }
 
     if (emitter.time >= emitter.duration) {
       if (emitter.loop) {
@@ -129,6 +133,7 @@ void updateParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph) {
     emitter.burst.time += timeState.deltaTime;
     if (emitter.burst.time >= emitter.burst.rate) {
       updateEmitter(emitter, renderGraph);
+      emitter.burst.lastBurst = emitter.time;
       emitter.burst.time = 0;
     }
   }
