@@ -287,6 +287,7 @@ struct RenderGraph {
 
     vConfig.createUniformBuffers(vDevice, context);
     vConfig.createParticleStagingBuffers(vDevice, context);
+    vConfig.createBonePaletteBuffers(vDevice, context);
 
     // Create the GPU only buffer for the particles
     context.particlesAllocations = createDeviceLocalBuffer<Types::Particle>(vDevice, commandPool, context.particlesData,
@@ -318,7 +319,7 @@ struct RenderGraph {
         {RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Vertex, .name = "vertMain"}});
 
     // animated pipeline
-    depthTestPipelines.animatedPipeline = depthTestNode.step2_addPipeline<Blender::V2::AnimatedVertex>(
+    depthTestPipelines.animatedPipeline = depthTestNode.step2_addPipeline<Blender::V2::SkinnedVertex>(
         vDevice.device,
         Renderer::step2_pipelineConfigurationProps{.useDepth = true, .isDepthPass = true, .depthFormat = vk::Format::eD32Sfloat, .useMultiSampling = false},
         {RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Vertex, .name = "vertAnimated"}});
@@ -335,7 +336,7 @@ struct RenderGraph {
                                                          RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Fragment, .name = "fragMain"}});
 
     // animated pipeline
-    mainPipelines.animatedPipeline = mainNode.step2_addPipeline<Blender::V2::AnimatedVertex>(
+    mainPipelines.animatedPipeline = mainNode.step2_addPipeline<Blender::V2::SkinnedVertex>(
         vDevice.device,
         Renderer::step2_pipelineConfigurationProps{
             .useDepth = true,

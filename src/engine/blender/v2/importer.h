@@ -17,52 +17,58 @@ struct Vertex {
   glm::vec3 normal{};
 
   static vk::VertexInputBindingDescription getBindingDescription() {
-    return {.binding = 0,
-            .stride = sizeof(Vertex),
-            .inputRate = vk::VertexInputRate::eVertex};
+    return {.binding = 0, .stride = sizeof(Vertex), .inputRate = vk::VertexInputRate::eVertex};
   }
-  static std::array<vk::VertexInputAttributeDescription, 3>
-  getAttributeDescriptions() {
+  static std::array<vk::VertexInputAttributeDescription, 3> getAttributeDescriptions() {
     return {{
-        {.location = 0,
-         .binding = 0,
-         .format = vk::Format::eR32G32B32Sfloat,
-         .offset = offsetof(Vertex, pos)},
-        {.location = 1,
-         .binding = 0,
-         .format = vk::Format::eR32G32Sfloat,
-         .offset = offsetof(Vertex, uv)},
-        {.location = 2,
-         .binding = 0,
-         .format = vk::Format::eR32G32B32Sfloat,
-         .offset = offsetof(Vertex, normal)},
+        {.location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, pos)},
+        {.location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+        {.location = 2, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
     }};
   }
 };
 
-struct AnimatedVertex {
+struct VertexSkin {
+  glm::uvec4 joints{0u};
+  glm::vec4 weights{0.0f};
+};
+
+struct SkinnedVertex {
+  glm::vec3 pos{};
   glm::vec2 uv{};
+  glm::vec3 normal{};
+  glm::uvec4 joints{0u};
+  glm::vec4 weights{0.0f};
 
   static vk::VertexInputBindingDescription getBindingDescription() {
-    return {.binding = 0,
-            .stride = sizeof(AnimatedVertex),
-            .inputRate = vk::VertexInputRate::eVertex};
+    return {.binding = 0, .stride = sizeof(SkinnedVertex), .inputRate = vk::VertexInputRate::eVertex};
   }
-  static std::array<vk::VertexInputAttributeDescription, 1>
-  getAttributeDescriptions() {
+  static std::array<vk::VertexInputAttributeDescription, 5> getAttributeDescriptions() {
     return {{
-        {.location = 0,
-         .binding = 0,
-         .format = vk::Format::eR32G32Sfloat,
-         .offset = offsetof(AnimatedVertex, uv)},
+        {.location = 0, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(SkinnedVertex, pos)},
+        {.location = 1, .binding = 0, .format = vk::Format::eR32G32Sfloat, .offset = offsetof(SkinnedVertex, uv)},
+        {.location = 2, .binding = 0, .format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(SkinnedVertex, normal)},
+        {.location = 3, .binding = 0, .format = vk::Format::eR32G32B32A32Uint, .offset = offsetof(SkinnedVertex, joints)},
+        {.location = 4, .binding = 0, .format = vk::Format::eR32G32B32A32Sfloat, .offset = offsetof(SkinnedVertex, weights)},
     }};
   }
 };
 
-struct AnimationKeyPose {
+struct Bone {
+  std::string name;
+  int parent = -1;
+  glm::mat4 inverseBind{1.0f};
+};
+
+struct BoneTransform {
+  glm::vec3 location{};
+  glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+  glm::vec3 scale{1.0f};
+};
+
+struct SkeletalKeyPose {
   int blenderFrame = 0;
-  std::vector<glm::vec3> positions;
-  std::vector<glm::vec3> normals;
+  std::vector<BoneTransform> bones;
 };
 
 struct TransformAnimationKeyPose {
@@ -85,14 +91,14 @@ struct AnimationAttachment {
   std::vector<AttachmentAnimationKeyPose> keyPoses;
 };
 
-enum class AnimationKind { Vertex, Transform };
+enum class AnimationKind { Skeletal, Transform };
 
 struct AnimationClip {
   std::string name;
-  AnimationKind kind = AnimationKind::Vertex;
+  AnimationKind kind = AnimationKind::Skeletal;
   int startFrame = 0;
   int endFrame = 0;
-  std::vector<AnimationKeyPose> keyPoses;
+  std::vector<SkeletalKeyPose> skeletalKeyPoses;
   std::vector<TransformAnimationKeyPose> transformKeyPoses;
   std::vector<AnimationAttachment> attachments;
   bool loop = false;
@@ -104,9 +110,24 @@ struct BlenderModel {
   float fps = 24.0f;
   std::vector<Vertex> vertices;
   std::vector<std::uint32_t> indices;
+  std::vector<VertexSkin> skin;
+  std::vector<Bone> bones;
   std::vector<AnimationClip> animations;
-  uint32_t globalPositionOffset = 0;
 };
+
+inline std::vector<SkinnedVertex> makeSkinnedVertices(const BlenderModel &model) {
+  std::vector<SkinnedVertex> result;
+  result.reserve(model.vertices.size());
+
+  for (std::size_t i = 0; i < model.vertices.size(); ++i) {
+    const Vertex &vertex = model.vertices[i];
+    const VertexSkin skin = model.skin.empty() ? VertexSkin{.joints = glm::uvec4{0u}, .weights = glm::vec4{1, 0, 0, 0}} : model.skin[i];
+
+    result.push_back({.pos = vertex.pos, .uv = vertex.uv, .normal = vertex.normal, .joints = skin.joints, .weights = skin.weights});
+  }
+
+  return result;
+}
 
 struct ImporterTransform {
   glm::vec3 position;

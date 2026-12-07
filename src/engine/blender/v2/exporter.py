@@ -11,6 +11,14 @@ LOCATION_EPSILON = 0.001
 ROTATION_EPSILON_RADIANS = math.radians(10.0)
 SCALE_EPSILON = 0.001
 
+# Skeletal export: tolerances for dropping in-between frames, per bone and
+# relative to its parent. Tighter than the object ones because errors add up
+# along the bone chain.
+BONE_LOCATION_EPSILON = 0.0005
+BONE_ROTATION_EPSILON_RADIANS = math.radians(0.5)
+BONE_SCALE_EPSILON = 0.0005
+MAX_BONE_INFLUENCES = 4
+
 
 def write_vec3(file, v):
     file.write(f"{v.x:.9f} {v.y:.9f} {v.z:.9f}\n")
@@ -18,6 +26,24 @@ def write_vec3(file, v):
 
 def write_quat(file, q):
     file.write(f"{q.w:.9f} {q.x:.9f} {q.y:.9f} {q.z:.9f}\n")
+
+
+def write_mat4(file, m):
+    # mathutils indexes m[row][column]; glm stores columns, so write
+    # column 0 first and the C++ side can fill mat[column][row].
+    for column in range(4):
+        file.write(" ".join(f"{m[row][column]:.9f}" for row in range(4)) + "\n")
+
+
+def write_bone_transform(file, bone):
+    location = bone["location"]
+    rotation = bone["rotation"]
+    scale = bone["scale"]
+    file.write(
+        f"{location.x:.9f} {location.y:.9f} {location.z:.9f} "
+        f"{rotation.w:.9f} {rotation.x:.9f} {rotation.y:.9f} {rotation.z:.9f} "
+        f"{scale.x:.9f} {scale.y:.9f} {scale.z:.9f}\n"
+    )
 
 
 def single_link(socket, description):
@@ -374,9 +400,9 @@ def action_has_transform_animation(action):
     return False
 
 
-def action_has_vertex_animation(action):
+def action_has_bone_animation(action):
     for fcurve in iter_action_fcurves(action):
-        if fcurve.data_path not in TRANSFORM_PATHS:
+        if fcurve.data_path.startswith("pose.bones["):
             return True
 
     return False
@@ -486,7 +512,7 @@ def collect_owned_actions(owner, kind):
         if not action_has_compatible_slot(action, owner):
             continue
 
-        if kind == "vertex" and not action_has_vertex_animation(action):
+        if kind == "skeletal" and not action_has_bone_animation(action):
             continue
 
         if kind == "transform" and not action_has_transform_animation(action):
@@ -497,19 +523,20 @@ def collect_owned_actions(owner, kind):
     return actions
 
 
-def collect_export_clips(obj, filepath):
+def collect_export_clips(obj, armature, filepath):
     clips = []
 
-    animation_owner = get_animation_owner(obj)
-    if animation_owner != obj:
-        for action in collect_owned_actions(animation_owner, "vertex"):
+    if armature is not None:
+        attachments = collect_bone_attachments(armature)
+
+        for action in collect_owned_actions(armature, "skeletal"):
             clips.append(
                 {
                     "name": safe_filename(action.name),
                     "action": action,
-                    "kind": "vertex",
-                    "owner": animation_owner,
-                    "attachments": collect_bone_attachments(animation_owner),
+                    "kind": "skeletal",
+                    "owner": armature,
+                    "attachments": attachments,
                 }
             )
 
@@ -579,6 +606,27 @@ def skip_vertex_clip(reader, vertex_count, version):
         reader.next()
         for _ in range(vertex_count * values_per_vertex):
             reader.next()
+
+
+def skip_tokens(reader, count):
+    for _value in range(count):
+        reader.next()
+
+
+def skip_skeletal_clip(reader, bone_count):
+    reader.expect("loop")
+    reader.next()
+    reader.expect("start_frame")
+    reader.next()
+    reader.expect("end_frame")
+    reader.next()
+    reader.expect("key_pose_count")
+    key_pose_count = reader.read_int()
+
+    for _pose in range(key_pose_count):
+        reader.expect("key_pose")
+        reader.next()
+        skip_tokens(reader, bone_count * 10)
 
 
 def skip_attachment_sample(reader):
@@ -656,16 +704,19 @@ def read_existing_animation_manifest(filepath):
     elif magic == "spaceguy_3d_transform" and version in (1, 2):
         default_kind = "transform"
         unified = False
-    elif magic == "spaceguy_3d" and version in (3, 4, 5, 6, 7):
+    elif magic == "spaceguy_3d" and version in (3, 4, 5, 6, 7, 8):
         default_kind = None
         unified = True
     else:
         return []
 
+    is_v7_or_later = magic == "spaceguy_3d" and version >= 7
+    is_v8_or_later = magic == "spaceguy_3d" and version >= 8
+
     reader.expect("object_name")
     reader.next()
 
-    if magic == "spaceguy_3d" and version == 7:
+    if is_v7_or_later:
         reader.expect("texture_path")
         reader.next()
 
@@ -675,23 +726,34 @@ def read_existing_animation_manifest(filepath):
     vertex_count = reader.read_int()
     reader.expect("index_count")
     index_count = reader.read_int()
+
+    bone_count = 0
+    if is_v8_or_later:
+        reader.expect("bone_count")
+        bone_count = reader.read_int()
+
     reader.expect("animation_count")
     animation_count = reader.read_int()
 
     reader.expect("vertices")
-    if magic == "spaceguy_3d" and version == 7:
+    if is_v8_or_later:
+        values_per_vertex = 16 if bone_count > 0 else 8
+    elif is_v7_or_later:
         values_per_vertex = 8
     elif magic == "spaceguy_3d" and version >= 5:
         values_per_vertex = 9
     else:
         values_per_vertex = 6
 
-    for _value in range(vertex_count * values_per_vertex):
-        reader.next()
+    skip_tokens(reader, vertex_count * values_per_vertex)
 
     reader.expect("indices")
-    for _value in range(index_count):
-        reader.next()
+    skip_tokens(reader, index_count)
+
+    if is_v8_or_later:
+        # bone <name> parent <index> inverse_bind <16 floats>
+        reader.expect("bones")
+        skip_tokens(reader, bone_count * 21)
 
     reader.expect("animations")
 
@@ -713,6 +775,9 @@ def read_existing_animation_manifest(filepath):
             skip_vertex_clip(reader, vertex_count, version)
             if version >= 4:
                 skip_attachments(reader)
+        elif kind == "skeletal":
+            skip_skeletal_clip(reader, bone_count)
+            skip_attachments(reader)
         elif kind == "transform":
             skip_transform_clip(reader)
         else:
@@ -732,7 +797,8 @@ def order_clips_by_existing_manifest(clips, filepath):
     used = set()
 
     for existing in manifest:
-        key = (existing["name"], existing["kind"])
+        kind = "skeletal" if existing["kind"] == "vertex" else existing["kind"]
+        key = (existing["name"], kind)
         clip = clips_by_key.get(key)
         if clip is None:
             continue
@@ -960,87 +1026,304 @@ def write_attachment_sample(file, sample):
     write_vec3(file, sample["scale"])
 
 
-def write_vertex_clip(
-    file,
-    clip,
-    obj,
-    export_vertices,
-    source_vertex_count,
-    scene,
-    source_loop_count,
-    surface_layout,
-):
-    action = clip["action"]
-    owner = clip["owner"]
-    key_pose_frames = get_action_key_pose_frames(action, "vertex")
-    start_frame, end_frame = get_key_pose_frame_range(key_pose_frames)
-    attachments = clip.get("attachments", [])
-    attachment_samples = {
-        attachment["child"].as_pointer(): [] for attachment in attachments
+def get_skinning_armature(obj):
+    modifiers = [
+        modifier
+        for modifier in obj.modifiers
+        if modifier.type == "ARMATURE"
+        and modifier.object is not None
+        and modifier.show_viewport
+    ]
+
+    if not modifiers:
+        return None
+
+    if len(modifiers) > 1:
+        raise RuntimeError(f"Object '{obj.name}' has more than one Armature modifier.")
+
+    modifier = modifiers[0]
+
+    if not modifier.use_vertex_groups:
+        raise RuntimeError("The Armature modifier must deform with vertex groups.")
+
+    if modifier.use_bone_envelopes:
+        raise RuntimeError("Bone envelopes are not supported, use vertex groups only.")
+
+    if modifier.use_deform_preserve_volume:
+        raise RuntimeError(
+            "Preserve Volume (dual quaternion skinning) is not supported. "
+            "Disable it so Blender matches the linear skinning in the engine."
+        )
+
+    return modifier.object
+
+
+def collect_skeleton(armature):
+    bones = []
+    index_of = {}
+
+    def visit(bone, parent_index):
+        own_parent = parent_index
+
+        if bone.use_deform:
+            index_of[bone.name] = len(bones)
+            bones.append({"name": bone.name, "parent": parent_index})
+            own_parent = index_of[bone.name]
+
+        for child in sorted(bone.children, key=lambda item: item.name):
+            visit(child, own_parent)
+
+    roots = [bone for bone in armature.data.bones if bone.parent is None]
+
+    for root in sorted(roots, key=lambda item: item.name):
+        visit(root, -1)
+
+    if not bones:
+        raise RuntimeError(f"Armature '{armature.name}' has no deform bones.")
+
+    return bones, index_of
+
+
+def collect_vertex_skin(obj, mesh, bone_index_of):
+    group_to_bone = {
+        group.index: bone_index_of[group.name]
+        for group in obj.vertex_groups
+        if group.name in bone_index_of
     }
 
-    assign_action(owner, action)
+    skins = []
+    unweighted = 0
+
+    for vertex in mesh.vertices:
+        influences = {}
+
+        for element in vertex.groups:
+            bone = group_to_bone.get(element.group)
+
+            if bone is None or element.weight <= 0.0:
+                continue
+
+            influences[bone] = influences.get(bone, 0.0) + element.weight
+
+        strongest = sorted(influences.items(), key=lambda item: item[1], reverse=True)[
+            :MAX_BONE_INFLUENCES
+        ]
+        total = sum(weight for _bone, weight in strongest)
+
+        if total <= 0.0:
+            unweighted += 1
+            skins.append(None)
+            continue
+
+        padding = MAX_BONE_INFLUENCES - len(strongest)
+        joints = [bone for bone, _weight in strongest] + [0] * padding
+        weights = [weight / total for _bone, weight in strongest] + [0.0] * padding
+        skins.append((joints, weights))
+
+    if unweighted:
+        raise RuntimeError(
+            f"{unweighted} vertices of '{obj.name}' have no weight on any deform "
+            "bone. Weight them (or remove them) before exporting."
+        )
+
+    return skins
+
+
+def capture_bind_data(obj, armature):
+    if armature is not None:
+        armature.data.pose_position = "REST"
+        bpy.context.view_layer.update()
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+
+    try:
+        surface_layout = capture_surface_layout(evaluated, mesh)
+        export_vertices, export_indices = collect_export_geometry(
+            mesh,
+            surface_layout["uv_name"],
+        )
+
+        skeleton = []
+        inverse_binds = []
+        vertex_skins = None
+
+        if armature is not None:
+            skeleton, bone_index_of = collect_skeleton(armature)
+            vertex_skins = collect_vertex_skin(obj, mesh, bone_index_of)
+
+            armature_to_mesh = (
+                evaluated.matrix_world.inverted_safe()
+                @ armature.evaluated_get(depsgraph).matrix_world
+            )
+
+            for bone in skeleton:
+                rest = armature.data.bones[bone["name"]].matrix_local
+                inverse_binds.append((armature_to_mesh @ rest).inverted_safe())
+    finally:
+        evaluated.to_mesh_clear()
+
+    if armature is not None:
+        armature.data.pose_position = "POSE"
+        bpy.context.view_layer.update()
+
+    return {
+        "surface_layout": surface_layout,
+        "export_vertices": export_vertices,
+        "export_indices": export_indices,
+        "skeleton": skeleton,
+        "inverse_binds": inverse_binds,
+        "vertex_skins": vertex_skins,
+    }
+
+
+def sample_skeleton_pose(mesh_object, armature, skeleton, depsgraph):
+    evaluated_armature = armature.evaluated_get(depsgraph)
+    armature_to_mesh = (
+        mesh_object.evaluated_get(depsgraph).matrix_world.inverted_safe()
+        @ evaluated_armature.matrix_world
+    )
+
+    model = [
+        armature_to_mesh @ evaluated_armature.pose.bones[bone["name"]].matrix
+        for bone in skeleton
+    ]
+
+    pose = []
+
+    for index, bone in enumerate(skeleton):
+        parent = bone["parent"]
+        local = (
+            model[index] if parent < 0 else model[parent].inverted_safe() @ model[index]
+        )
+
+        location, rotation, scale = local.decompose()
+        rotation.normalize()
+        pose.append({"location": location, "rotation": rotation, "scale": scale})
+
+    return pose
+
+
+def make_rotations_continuous(samples):
+    for previous, current in zip(samples, samples[1:]):
+        for before, after in zip(previous["bones"], current["bones"]):
+            if before["rotation"].dot(after["rotation"]) < 0.0:
+                after["rotation"].negate()
+
+
+def skeleton_error_ratio(sample, start, end):
+    span = end["frame"] - start["frame"]
+    factor = 0.0 if span == 0 else (sample["frame"] - start["frame"]) / span
+    worst = 0.0
+
+    for actual, a, b in zip(sample["bones"], start["bones"], end["bones"]):
+        location = a["location"].lerp(b["location"], factor)
+        rotation = a["rotation"].slerp(b["rotation"], factor)
+        scale = a["scale"].lerp(b["scale"], factor)
+
+        worst = max(
+            worst,
+            vec_delta(actual["location"], location) / BONE_LOCATION_EPSILON,
+            quat_angle_delta(actual["rotation"], rotation)
+            / BONE_ROTATION_EPSILON_RADIANS,
+            vec_delta(actual["scale"], scale) / BONE_SCALE_EPSILON,
+        )
+
+    return worst
+
+
+def simplify_samples(samples, authored_frames, error_ratio):
+    selected = {
+        index
+        for index, sample in enumerate(samples)
+        if sample["frame"] in authored_frames
+    }
+    selected.add(0)
+    selected.add(len(samples) - 1)
+
+    def refine(start_index, end_index):
+        if end_index - start_index <= 1:
+            return
+
+        worst_ratio = 0.0
+        worst_index = None
+
+        for index in range(start_index + 1, end_index):
+            ratio = error_ratio(
+                samples[index], samples[start_index], samples[end_index]
+            )
+
+            if ratio > worst_ratio:
+                worst_ratio = ratio
+                worst_index = index
+
+        if worst_index is None or worst_ratio <= 1.0:
+            return
+
+        selected.add(worst_index)
+        refine(start_index, worst_index)
+        refine(worst_index, end_index)
+
+    anchors = sorted(selected)
+
+    for start_index, end_index in zip(anchors, anchors[1:]):
+        refine(start_index, end_index)
+
+    return [samples[index] for index in sorted(selected)]
+
+
+def write_skeletal_clip(file, clip, obj, skeleton, scene, surface_layout):
+    action = clip["action"]
+    armature = clip["owner"]
+    attachments = clip.get("attachments", [])
+    authored_frames = get_action_key_pose_frames(action, "skeletal")
+    start_frame, end_frame = get_key_pose_frame_range(authored_frames)
+
+    assign_action(armature, action)
+
+    samples = []
+
+    for frame in range(start_frame, end_frame + 1):
+        scene.frame_set(frame)
+        bpy.context.view_layer.update()
+        validate_evaluated_surface(obj, surface_layout)
+
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        samples.append(
+            {
+                "frame": frame,
+                "bones": sample_skeleton_pose(obj, armature, skeleton, depsgraph),
+                "attachments": [
+                    get_attachment_sample(obj, attachment["child"], frame, depsgraph)
+                    for attachment in attachments
+                ],
+            }
+        )
+
+    make_rotations_continuous(samples)
+    samples = simplify_samples(samples, set(authored_frames), skeleton_error_ratio)
 
     file.write("\n")
     file.write(f"animation {clip['name']}\n")
-    file.write("type vertex\n")
+    file.write("type skeletal\n")
     loop = bool(action.get("loop", False))
     file.write(f"loop {'true' if loop else 'false'}\n")
     file.write(f"start_frame {start_frame}\n")
     file.write(f"end_frame {end_frame}\n")
-    file.write(f"key_pose_count {len(key_pose_frames)}\n")
+    file.write(f"key_pose_count {len(samples)}\n")
 
-    for frame in key_pose_frames:
-        scene.frame_set(frame)
-        bpy.context.view_layer.update()
+    for sample in samples:
+        file.write(f"\nkey_pose {sample['frame']}\n")
+        file.write("# lx ly lz qw qx qy qz sx sy sz (one line per bone)\n")
 
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        eval_obj = obj.evaluated_get(depsgraph)
-        eval_mesh = eval_obj.to_mesh()
-
-        try:
-            validate_surface_layout(eval_obj, eval_mesh, surface_layout)
-
-            if len(eval_mesh.vertices) != source_vertex_count:
-                raise RuntimeError(
-                    f"Animation {action.name}, key pose frame {frame} has "
-                    f"{len(eval_mesh.vertices)} vertices, expected "
-                    f"{source_vertex_count}. Animated topology is not supported."
-                )
-
-            if len(eval_mesh.loops) != source_loop_count:
-                raise RuntimeError(
-                    f"Animation {action.name}, key pose frame {frame} changed "
-                    "the mesh corner topology."
-                )
-
-            file.write(f"\nkey_pose {frame}\n")
-            for (
-                source_vertex_index,
-                loop_index,
-                _base_pos,
-                _uv,
-                _base_normal,
-            ) in export_vertices:
-                vertex = eval_mesh.vertices[source_vertex_index]
-                normal = get_corner_normal(eval_mesh, loop_index)
-
-                write_vec3(file, vertex.co)
-                write_vec3(file, normal)
-        finally:
-            eval_obj.to_mesh_clear()
-
-        for attachment in attachments:
-            child = attachment["child"]
-            attachment_samples[child.as_pointer()].append(
-                get_attachment_sample(obj, child, frame, depsgraph)
-            )
+        for bone in sample["bones"]:
+            write_bone_transform(file, bone)
 
     file.write(f"\nattachment_count {len(attachments)}\n")
 
-    for attachment in attachments:
+    for index, attachment in enumerate(attachments):
         child = attachment["child"]
-        samples = attachment_samples[child.as_pointer()]
         file.write(
             f"attachment {safe_filename(child.name)} "
             f"bone {safe_filename(attachment['bone_name'])}\n"
@@ -1049,7 +1332,7 @@ def write_vertex_clip(
 
         for sample in samples:
             file.write("\n")
-            write_attachment_sample(file, sample)
+            write_attachment_sample(file, sample["attachments"][index])
 
 
 def write_transform_clip(file, clip, obj, scene, surface_layout):
@@ -1109,35 +1392,12 @@ def export_spaceguy_3d(filepath, obj=None):
         raise RuntimeError(f"Output folder does not exist: {filepath.parent}")
 
     scene = bpy.context.scene
-    clips = collect_export_clips(obj, filepath)
+    armature = get_skinning_armature(obj)
+    clips = collect_export_clips(obj, armature, filepath)
 
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    evaluated = obj.evaluated_get(depsgraph)
-    mesh = evaluated.to_mesh()
-
-    try:
-        surface_layout = capture_surface_layout(evaluated, mesh)
-        source_vertex_count = len(mesh.vertices)
-        source_loop_count = len(mesh.loops)
-
-        export_vertices, export_indices = collect_export_geometry(
-            mesh,
-            surface_layout["uv_name"],
-        )
-    finally:
-        evaluated.to_mesh_clear()
-
-    if not export_indices:
-        raise RuntimeError("The mesh has no triangles to export.")
-
-    relative_texture = Path(
-        os.path.relpath(
-            surface_layout["image_path"],
-            start=filepath.parent,
-        )
-    ).as_posix()
-
-    fps = scene.render.fps / scene.render.fps_base
+    original_pose_position = None
+    if armature is not None:
+        original_pose_position = armature.data.pose_position
 
     owners = []
     seen = set()
@@ -1154,7 +1414,25 @@ def export_spaceguy_3d(filepath, obj=None):
     temporary_path = None
 
     try:
-        # Write beside the destination so the final replacement stays local.
+        bind = capture_bind_data(obj, armature)
+        surface_layout = bind["surface_layout"]
+        export_vertices = bind["export_vertices"]
+        export_indices = bind["export_indices"]
+        skeleton = bind["skeleton"]
+        vertex_skins = bind["vertex_skins"]
+
+        if not export_indices:
+            raise RuntimeError("The mesh has no triangles to export.")
+
+        relative_texture = Path(
+            os.path.relpath(
+                surface_layout["image_path"],
+                start=filepath.parent,
+            )
+        ).as_posix()
+
+        fps = scene.render.fps / scene.render.fps_base
+
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -1165,41 +1443,59 @@ def export_spaceguy_3d(filepath, obj=None):
         ) as file:
             temporary_path = Path(file.name)
 
-            file.write("spaceguy_3d 7\n")
+            file.write("spaceguy_3d 8\n")
             file.write(f"object_name {safe_filename(obj.name)}\n")
             file.write(f"texture_path {quote_path(relative_texture)}\n")
             file.write(f"fps {fps:.6f}\n")
             file.write(f"vertex_count {len(export_vertices)}\n")
             file.write(f"index_count {len(export_indices) * 3}\n")
+            file.write(f"bone_count {len(skeleton)}\n")
             file.write(f"animation_count {len(clips)}\n")
 
             file.write("\nvertices\n")
-            file.write("# x y z u v nx ny nz\n")
+            if vertex_skins is None:
+                file.write("# x y z u v nx ny nz\n")
+            else:
+                file.write("# x y z u v nx ny nz j0 j1 j2 j3 w0 w1 w2 w3\n")
 
-            for _, _, position, uv, normal in export_vertices:
-                file.write(
+            for source_vertex_index, _, position, uv, normal in export_vertices:
+                line = (
                     f"{position.x:.9f} {position.y:.9f} {position.z:.9f} "
                     f"{uv.x:.9f} {uv.y:.9f} "
-                    f"{normal.x:.9f} {normal.y:.9f} {normal.z:.9f}\n"
+                    f"{normal.x:.9f} {normal.y:.9f} {normal.z:.9f}"
                 )
+
+                if vertex_skins is not None:
+                    joints, weights = vertex_skins[source_vertex_index]
+                    line += " " + " ".join(str(joint) for joint in joints)
+                    line += " " + " ".join(f"{weight:.9f}" for weight in weights)
+
+                file.write(line + "\n")
 
             file.write("\nindices\n")
 
             for a, b, c in export_indices:
                 file.write(f"{a} {b} {c}\n")
 
+            file.write("\nbones\n")
+
+            for bone, inverse_bind in zip(skeleton, bind["inverse_binds"]):
+                file.write(
+                    f"bone {safe_filename(bone['name'])} parent {bone['parent']}\n"
+                )
+                file.write("inverse_bind\n")
+                write_mat4(file, inverse_bind)
+
             file.write("\nanimations\n")
 
             for clip in clips:
-                if clip["kind"] == "vertex":
-                    write_vertex_clip(
+                if clip["kind"] == "skeletal":
+                    write_skeletal_clip(
                         file,
                         clip,
                         obj,
-                        export_vertices,
-                        source_vertex_count,
+                        skeleton,
                         scene,
-                        source_loop_count,
                         surface_layout,
                     )
                 elif clip["kind"] == "transform":
@@ -1218,6 +1514,8 @@ def export_spaceguy_3d(filepath, obj=None):
 
     finally:
         try:
+            if armature is not None:
+                armature.data.pose_position = original_pose_position
             restore_scene_state(scene, state)
         finally:
             if temporary_path is not None:
@@ -1227,6 +1525,7 @@ def export_spaceguy_3d(filepath, obj=None):
     print(f"Texture: {relative_texture}")
     print(f"Vertices: {len(export_vertices)}")
     print(f"Indices: {len(export_indices) * 3}")
+    print(f"Bones: {len(skeleton)}")
     print(f"Animations: {len(clips)}")
 
 

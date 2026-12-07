@@ -125,8 +125,7 @@ inline float getFloat(const PushConstantData &bank, uint32_t index) {
   return bank.floatData[slot][component];
 }
 
-inline void setFloat2(PushConstantData &bank, uint32_t index,
-                      const glm::vec2 &value) {
+inline void setFloat2(PushConstantData &bank, uint32_t index, const glm::vec2 &value) {
   const uint32_t slot = SG_PUSH_VEC2_FROM + index / 2;
   const uint32_t firstComponent = (index % 2) * 2;
 
@@ -144,8 +143,7 @@ inline glm::vec2 getFloat2(const PushConstantData &bank, uint32_t index) {
   };
 }
 
-inline void setFloat3(PushConstantData &bank, uint32_t index,
-                      const glm::vec3 &value) {
+inline void setFloat3(PushConstantData &bank, uint32_t index, const glm::vec3 &value) {
   const uint32_t slot = SG_PUSH_VEC3_FROM + index;
 
   bank.floatData[slot].x = value.x;
@@ -172,45 +170,29 @@ inline uint32_t getUInt(const PushConstantData &bank, uint32_t index) {
   return bank.integerData[slot][component];
 }
 
-inline void setInt(PushConstantData &bank, uint32_t index, int32_t value) {
-  setUInt(bank, index, std::bit_cast<uint32_t>(value));
-}
+inline void setInt(PushConstantData &bank, uint32_t index, int32_t value) { setUInt(bank, index, std::bit_cast<uint32_t>(value)); }
 
-inline int32_t getInt(const PushConstantData &bank, uint32_t index) {
-  return std::bit_cast<int32_t>(getUInt(bank, index));
-}
+inline int32_t getInt(const PushConstantData &bank, uint32_t index) { return std::bit_cast<int32_t>(getUInt(bank, index)); }
 
 } // namespace PushConstantsBank
 
-namespace AnimationsStorageBufferBank {
-using Data = std::array<glm::vec4, SG_STORAGE_ANIMATION_SLOTS>;
+namespace BonePaletteBank {
+using Data = std::array<glm::vec4, SG_BONE_PALETTE_SLOTS>;
 
-inline void setFloat(Data &bank, uint32_t index, float value) {
-  const uint32_t slot = index / 4;
-  const uint32_t component = index % 4;
+inline void setFloat4x4(Data &bank, uint32_t index, const glm::mat4 &value) {
+  const uint32_t firstSlot = index * 4;
 
-  bank[slot][component] = value;
+  for (uint32_t row = 0; row < 4; ++row) {
+    bank[firstSlot + row] = {
+        value[0][row],
+        value[1][row],
+        value[2][row],
+        value[3][row],
+    };
+  }
 }
 
-inline float getFloat(const Data &bank, uint32_t index) {
-  const uint32_t slot = index / 4;
-  const uint32_t component = index % 4;
-
-  return bank[slot][component];
-}
-
-inline void setFloat4(Data &bank, uint32_t index, const glm::vec4 &value) {
-  bank[index].x = value.x;
-  bank[index].y = value.y;
-  bank[index].z = value.z;
-  bank[index].w = value.w;
-}
-
-inline glm::vec4 getFloat4(const Data &bank, uint32_t index) {
-  return glm::vec4{bank[index]};
-}
-
-} // namespace AnimationsStorageBufferBank
+} // namespace BonePaletteBank
 
 } // namespace Shaders
 } // namespace Renderer

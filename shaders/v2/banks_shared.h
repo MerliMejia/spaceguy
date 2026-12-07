@@ -63,8 +63,7 @@
 #define SG_PUSH_MODEL_INDEX 0
 #define SG_PUSH_DIFF_TEX_INDEX 1
 // Animation stuff
-#define SG_PUSH_PREV_POSE_INDEX 2
-#define SG_PUSH_NEXT_POSE_INDEX 3
+#define SG_PUSH_BONE_BASE_INDEX 2
 // Depth pass
 #define SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX 4
 // Particle stuff
@@ -72,8 +71,6 @@
 #define SG_PUSH_PARTICLE_EMITTER_RANGE_FROM_INDEX 6
 #define SG_PUSH_PARTICLE_EMITTER_RANGE_COUNT_INDEX 7
 // FLOATS
-// Animation stuff
-#define SG_PUS_INTERPOLATION_FACTOR_INDEX 0
 // Particle stuff
 #define SG_PUSH_EMITTER_MIN_SCALE 1
 #define SG_PUSH_EMITTER_MAX_SCALE 2
@@ -82,11 +79,9 @@
 #define SG_PUSH_EMITTER_FADE_IN 5
 #define SG_PUSH_EMITTER_FADE_OUT 6
 
-// Storage buffer bank
-// 16 bytes × 1,048,576 = 16 MiB
-//  pose layout is interleaved: position slot then normal slot per vertex, so
-//  vertex v lives at base + 2*v
-#define SG_STORAGE_ANIMATION_SLOTS 1048576
+// Animation stuff
+#define SG_BONE_PALETTE_MAT4_COUNT 256
+#define SG_BONE_PALETTE_SLOTS (SG_BONE_PALETTE_MAT4_COUNT * 4)
 
 #define MAX_PARTICLES 10000
 

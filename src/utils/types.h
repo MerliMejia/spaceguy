@@ -56,8 +56,15 @@ struct Mesh {
 };
 
 struct AnimationKeyPoseGpu {
-  uint32_t positionOffset = 0;
+  uint32_t firstBonePose = 0;
   int blenderFrame = 0;
+};
+
+// A bone relative to its parent bone (root: relative to the mesh).
+struct BonePose {
+  glm::vec3 location{};
+  glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+  glm::vec3 scale{1.0f};
 };
 
 struct AttachmentAnimationClipGpuAttachmentKeyPose {
@@ -101,7 +108,14 @@ struct AnimatedMesh {
   float fps = 60.0f;
   std::vector<AnimationClipGpu> animations;
   std::vector<AnimationKeyPoseGpu> keyPoses;
+  // Skeleton, parents first: boneParents[i] < i, roots are -1.
+  std::vector<int> boneParents;
+  std::vector<glm::mat4> inverseBinds;
+  // keyPoses[k] owns bonePoses[firstBonePose, firstBonePose + boneCount()).
+  std::vector<BonePose> bonePoses;
   Renderer::Types::Mesh mesh;
+
+  uint32_t boneCount() const { return static_cast<uint32_t>(boneParents.size()); }
 };
 
 struct Particle {

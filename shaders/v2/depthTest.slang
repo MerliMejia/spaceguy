@@ -5,6 +5,14 @@ struct VSInput {
   float3 inPosition;
 };
 
+struct SkinnedVSInput {
+  float3 inPosition;
+  float2 uv;
+  float3 normal;
+  uint4 joints;
+  float4 weights;
+};
+
 struct VSOutput {
   float4 pos : SV_Position;
 };
@@ -25,27 +33,17 @@ VSOutput vertMain(VSInput input) {
 }
 
 [shader("vertex")]
-VSOutput vertAnimated(uint vertexId: SV_VertexID) {
+VSOutput vertAnimated(SkinnedVSInput input) {
   uint modelIndex = PushConstantsBank::getInt(SG_PUSH_MODEL_INDEX);
 
   float4x4 model = UniformBank::getFloat4x4(modelIndex);
   float4x4 view = UniformBank::getFloat4x4(SG_SUN_VIEW_INDEX);
   float4x4 proj = UniformBank::getFloat4x4(SG_SUN_PROJ_INDEX);
 
-  uint previousPositionOffset =
-      PushConstantsBank::getUInt(SG_PUSH_PREV_POSE_INDEX);
-  uint nextPositionOffset = PushConstantsBank::getUInt(SG_PUSH_NEXT_POSE_INDEX);
-  float interpolation =
-      PushConstantsBank::getFloat(SG_PUS_INTERPOLATION_FACTOR_INDEX);
+  uint boneBase = PushConstantsBank::getUInt(SG_PUSH_BONE_BASE_INDEX);
+  float4x4 skin = BonePaletteBank::getSkinMatrix(boneBase, input.joints, input.weights);
 
-  let prev = AnimationsStorageBufferBank::getPositionNormal(
-      previousPositionOffset, vertexId);
-  let next = AnimationsStorageBufferBank::getPositionNormal(nextPositionOffset,
-                                                            vertexId);
-
-  float3 pos = lerp(prev.position, next.position, interpolation);
-
-  float4 worldPosition = mul(model, float4(pos, 1.0f));
+  float4 worldPosition = mul(model, mul(skin, float4(input.inPosition, 1.0f)));
 
   VSOutput output;
   output.pos = mul(proj, mul(view, worldPosition));

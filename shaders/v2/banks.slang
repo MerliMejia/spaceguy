@@ -68,22 +68,20 @@ int getInt(uint index) { return asint(getUInt(index)); }
 
 };
 
-namespace AnimationsStorageBufferBank {
-float4 getFloat4(uint index) { return animationsStorageBuffer[index]; }
+namespace BonePaletteBank {
+float4x4 getFloat4x4(uint index) {
+  uint start = index * 4;
 
-struct GetPositionAndNormalReturn {
-  float3 position;
-  float3 normal;
-};
+  return float4x4(bonePalette[start + 0], bonePalette[start + 1],
+                  bonePalette[start + 2], bonePalette[start + 3]);
+}
 
-GetPositionAndNormalReturn getPositionNormal(uint baseOffset, uint vertexId) {
-  uint slot = baseOffset + 2 * vertexId;
-  GetPositionAndNormalReturn data;
-
-  data.position = getFloat4(slot).xyz;
-  data.normal = getFloat4(slot + 1).xyz;
-
-  return data;
+// Linear blend skinning: weighted sum of up to four skin matrices.
+float4x4 getSkinMatrix(uint baseIndex, uint4 joints, float4 weights) {
+  return getFloat4x4(baseIndex + joints.x) * weights.x +
+         getFloat4x4(baseIndex + joints.y) * weights.y +
+         getFloat4x4(baseIndex + joints.z) * weights.z +
+         getFloat4x4(baseIndex + joints.w) * weights.w;
 }
 };
 
@@ -100,7 +98,7 @@ SamplerState textureSampler;
 Texture2D<float4> textures[SG_MAX_TEXTURES];
 
 [[vk::binding(3, 0)]]
-StructuredBuffer<float4> animationsStorageBuffer;
+StructuredBuffer<float4> bonePalette;
 
 [[vk::binding(4, 0)]]
 StructuredBuffer<Particle> particles;

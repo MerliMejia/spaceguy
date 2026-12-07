@@ -70,7 +70,7 @@ int main() {
       guy2Transform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
       guy2Transform.scale = glm::vec3(1.0f);
 
-      guyGameObject = createAnimatedGameObject(guyModel, guyMesh, guyModel.globalPositionOffset, guyTransform, uniformsBank, renderer.renderGraph.commandPool,
+      guyGameObject = createAnimatedGameObject(guyModel, guyMesh, guyTransform, uniformsBank, renderer.renderGraph.commandPool,
                                                renderer.vDevice, guyDiffuse->index);
 
       auto dustBlenderModel = Blender::V2::loadModel("assets/kkh_dust_particle_v2.3d");
@@ -123,8 +123,6 @@ int main() {
       shootKameha.transitions.push_back(endKameha);
 
       initParticlesSystem();
-      initAnimations(renderer.renderGraph.context.vertAnimSSBankData, renderer.renderGraph.context.vertAnimSBBankAllocations, renderer.vDevice,
-                     renderer.renderGraph.commandPool);
     };
 
     bool isKeyPressed = false;
@@ -159,7 +157,7 @@ int main() {
       world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
       updateParticlesSystem(renderer.renderGraph);
-      updateAnimations();
+      updateAnimations(renderer.renderGraph.context.bonePaletteData);
 
       kamehaMachine.run();
 

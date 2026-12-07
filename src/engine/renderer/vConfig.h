@@ -65,6 +65,22 @@ struct VConfig {
     }
   }
 
+  void createBonePaletteBuffers(VDevice &vDevice, Renderer::RenderGraph::Context &context) {
+    for (size_t i = 0; i < RenderNodeUtils::MAX_FRAMES_IN_FLIGHT; i++) {
+      vk::DeviceSize size = sizeof(context.bonePaletteData);
+
+      BufferAllocation alloc = createBuffer(vDevice, size, vk::BufferUsageFlagBits::eStorageBuffer,
+                                            vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
+
+      BufferAllocationWithMapped palette{};
+      palette.buffer = std::move(alloc.buffer);
+      palette.memory = std::move(alloc.memory);
+      palette.mapped = palette.memory.mapMemory(0, size);
+
+      context.bonePaletteBuffers.emplace_back(std::move(palette));
+    }
+  }
+
   void createParticleStagingBuffers(VDevice &vDevice, Renderer::RenderGraph::Context &context) {
     for (size_t i = 0; i < RenderNodeUtils::MAX_FRAMES_IN_FLIGHT; i++) {
       vk::DeviceSize size = sizeof(context.particlesData);
@@ -182,8 +198,7 @@ struct VConfig {
         };
       }
 
-      vk::DescriptorBufferInfo vertexAnimationStorageBufferBankInfo{
-          .buffer = context.vertAnimSBBankAllocations.buffer, .offset = 0, .range = sizeof(Renderer::RenderGraph::Context::VerAnimSSBank)};
+      vk::DescriptorBufferInfo bonePaletteInfo{.buffer = context.bonePaletteBuffers[i].buffer, .offset = 0, .range = sizeof(context.bonePaletteData)};
 
       vk::DescriptorBufferInfo particlesDrawInfo{
           .buffer = context.particlesAllocations.buffer, .offset = 0, .range = sizeof(Renderer::RenderGraph::Context::ParticlesData)};
@@ -218,7 +233,7 @@ struct VConfig {
                                                        .dstArrayElement = 0,
                                                        .descriptorCount = 1,
                                                        .descriptorType = vk::DescriptorType::eStorageBuffer,
-                                                       .pBufferInfo = &vertexAnimationStorageBufferBankInfo,
+                                                       .pBufferInfo = &bonePaletteInfo,
                                                    },
                                                    {
                                                        .dstSet = *context.defaultDescriptorSets[i],
@@ -255,6 +270,7 @@ struct VConfig {
 
   void updateUniformBuffers(uint32_t frameIndex, Renderer::RenderGraph::Context &context) {
     memcpy(context.globalUniformBankBuffers[frameIndex].mapped, &context.globalUniformBufferData, sizeof(context.globalUniformBufferData));
+    memcpy(context.bonePaletteBuffers[frameIndex].mapped, &context.bonePaletteData, sizeof(context.bonePaletteData));
   }
 
   void initCommandBuffers(vk::raii::Device &device, vk::raii::CommandPool &commandPool, std::vector<vk::raii::CommandBuffer> &commandBuffers) {

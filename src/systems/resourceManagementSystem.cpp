@@ -329,11 +329,11 @@ BasicGameObject createBasicGameObject(Blender::V2::BlenderModel blenderModel, Re
   return BasicGameObject{.entity = entity};
 }
 
-BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel, Renderer::Types::AnimatedMesh &mesh, uint32_t firstGlobalPositionOffset,
+BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel, Renderer::Types::AnimatedMesh &mesh,
                                          Transform transform, Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool,
                                          Renderer::VDevice &vDevice, uint32_t textureIndex) {
 
-  mesh = Renderer::Generators::generateAnimatedMesh(blenderModel, firstGlobalPositionOffset, commandPool, vDevice);
+  mesh = Renderer::Generators::generateAnimatedMesh(blenderModel, commandPool, vDevice);
 
   int entity = createEntity();
   Renderable &renderable = addRenderable(entity);

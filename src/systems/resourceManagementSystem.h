@@ -40,8 +40,6 @@ struct AnimationTransition {
   uint32_t activeFrame = 0;
   float animationTimeSeconds = 0.0f;
   float animationPlaySpeed = 1.0f;
-  uint32_t startPose = -1;
-  uint32_t nextPose = -1;
   float duration = 0.2f;
   uint32_t nextActiveAnimation = -1;
 };
@@ -53,6 +51,11 @@ struct AnimationComponent {
   uint32_t activeFrame = 0;
   float animationTimeSeconds = 0.0f;
   float animationPlaySpeed = 1.0f;
+
+  // Skinning
+  uint32_t bonePaletteBase = UINT32_MAX;
+  std::vector<BonePose> localPose;
+  std::vector<BonePose> transitionFromPose;
 };
 
 struct ProjectileComponent {
@@ -262,6 +265,6 @@ BasicGameObject createBasicGameObject(Blender::V2::BlenderModel, Renderer::Types
                                       Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
                                       uint32_t textureIndex = -1);
 
-BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel, Renderer::Types::AnimatedMesh &mesh, uint32_t firstGlobalPositionOffset,
-                                         Transform transform, Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool,
-                                         Renderer::VDevice &vDevice, uint32_t textureIndex = -1);
+BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel, Renderer::Types::AnimatedMesh &mesh, Transform transform,
+                                         Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
+                                         uint32_t textureIndex = -1);

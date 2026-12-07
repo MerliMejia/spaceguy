@@ -6,8 +6,13 @@ struct VSInput {
   float2 uv;
   float3 normal;
 };
-struct AnimatedVSInput {
+
+struct SkinnedVSInput {
+  float3 inPosition;
   float2 uv;
+  float3 normal;
+  uint4 joints;
+  float4 weights;
 };
 
 struct VSOutput {
@@ -56,7 +61,7 @@ VSOutput vertMain(VSInput input) {
 }
 
 [shader("vertex")]
-VSOutput vertAnimated(AnimatedVSInput input, uint vertexId: SV_VertexID) {
+VSOutput vertAnimated(SkinnedVSInput input) {
   uint modelIndex = PushConstantsBank::getInt(SG_PUSH_MODEL_INDEX);
 
   float4x4 model = UniformBank::getFloat4x4(modelIndex);
@@ -65,21 +70,13 @@ VSOutput vertAnimated(AnimatedVSInput input, uint vertexId: SV_VertexID) {
   float4x4 sunView = UniformBank::getFloat4x4(SG_SUN_VIEW_INDEX);
   float4x4 sunProj = UniformBank::getFloat4x4(SG_SUN_PROJ_INDEX);
 
-  uint previousPositionOffset =
-      PushConstantsBank::getUInt(SG_PUSH_PREV_POSE_INDEX);
-  uint nextPositionOffset = PushConstantsBank::getUInt(SG_PUSH_NEXT_POSE_INDEX);
-  float interpolation =
-      PushConstantsBank::getFloat(SG_PUS_INTERPOLATION_FACTOR_INDEX);
+  uint boneBase = PushConstantsBank::getUInt(SG_PUSH_BONE_BASE_INDEX);
+  float4x4 skin = BonePaletteBank::getSkinMatrix(boneBase, input.joints, input.weights);
 
-  let prev = AnimationsStorageBufferBank::getPositionNormal(
-      previousPositionOffset, vertexId);
-  let next = AnimationsStorageBufferBank::getPositionNormal(nextPositionOffset,
-                                                            vertexId);
+  float4 skinnedPosition = mul(skin, float4(input.inPosition, 1.0f));
+  float3 skinnedNormal = mul((float3x3)skin, input.normal);
 
-  float3 pos = lerp(prev.position, next.position, interpolation);
-  float3 norm = lerp(prev.normal, next.normal, interpolation);
-
-  float4 worldPosition = mul(model, float4(pos, 1.0f));
+  float4 worldPosition = mul(model, skinnedPosition);
 
   VSOutput output;
   float4 clip = mul(proj, mul(view, worldPosition));
@@ -89,7 +86,7 @@ VSOutput vertAnimated(AnimatedVSInput input, uint vertexId: SV_VertexID) {
   output.uv = input.uv;
   output.worldPosition = worldPosition.xyz;
   float3x3 normalMatrix = inverseTranspose3x3((float3x3)model);
-  output.worldNormal = normalize(mul(normalMatrix, norm));
+  output.worldNormal = normalize(mul(normalMatrix, skinnedNormal));
   return output;
 }
 
@@ -101,8 +98,7 @@ float4 fragMain(VSOutput input) : SV_Target {
   // NDC -> texture UV ([0, 1]). Vulkan's +y down matches texture v, so no flip.
   float2 uv = ndc.xy * 0.5 + 0.5;
 
-  int depthTexIndex =
-      PushConstantsBank::getInt(SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX);
+  int depthTexIndex = PushConstantsBank::getInt(SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX);
   int diffTexIndex = PushConstantsBank::getInt(SG_PUSH_DIFF_TEX_INDEX);
   float3 sunPos = UniformBank::getFloat3(SG_SUN_POS_INDEX);
   float3 sunIntensity = UniformBank::getFloat3(SG_SUN_INTENSITY_INDEX);
@@ -136,9 +132,7 @@ float4 fragMain(VSOutput input) : SV_Target {
     }
   }
 
-  float4 shadedColor =
-      (sampledColor * ambientColor) +
-      (sampledColor * float4(sunIntensity, 1.0f) * lightFactor);
+  float4 shadedColor = (sampledColor * ambientColor) + (sampledColor * float4(sunIntensity, 1.0f) * lightFactor);
 
   return shadedColor;
 }

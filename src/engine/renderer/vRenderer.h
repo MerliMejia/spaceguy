@@ -114,12 +114,7 @@ struct VRenderer {
 
                 auto &animation = getAnimation(renderable.entity);
 
-                auto animationData = animation.transition.isTransitioning ? getTransitionAnimationDataFromEntity(renderable.entity)
-                                                                          : getAnimationDataFromEntity(renderable.entity);
-
-                Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_PREV_POSE_INDEX, animationData.previousPositionOffset);
-                Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_NEXT_POSE_INDEX, animationData.nextPositionOffset);
-                Renderer::Shaders::PushConstantsBank::setFloat(pushConstantsBank, SG_PUS_INTERPOLATION_FACTOR_INDEX, animationData.interpolation);
+                Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_BONE_BASE_INDEX, animation.bonePaletteBase);
 
                 TransformComponent &tc = getTransform(renderable.entity);
 

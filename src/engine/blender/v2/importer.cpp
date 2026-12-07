@@ -63,19 +63,15 @@ const std::string &next(const Tokens &tokens, std::size_t &cursor) {
   return tokens[cursor++];
 }
 
-void expect(const Tokens &tokens, std::size_t &cursor,
-            const std::string &expected) {
+void expect(const Tokens &tokens, std::size_t &cursor, const std::string &expected) {
   const std::string &actual = next(tokens, cursor);
 
   if (actual != expected) {
-    throw std::runtime_error("Expected '" + expected + "', got '" + actual +
-                             "'");
+    throw std::runtime_error("Expected '" + expected + "', got '" + actual + "'");
   }
 }
 
-std::string readString(const Tokens &tokens, std::size_t &cursor) {
-  return next(tokens, cursor);
-}
+std::string readString(const Tokens &tokens, std::size_t &cursor) { return next(tokens, cursor); }
 
 int readInt(const Tokens &tokens, std::size_t &cursor) {
   const std::string &token = next(tokens, cursor);
@@ -92,8 +88,7 @@ int readInt(const Tokens &tokens, std::size_t &cursor) {
 std::uint32_t readUInt32(const Tokens &tokens, std::size_t &cursor) {
   const std::string &token = next(tokens, cursor);
 
-  if (token.empty() ||
-      token.find_first_not_of("0123456789") != std::string::npos) {
+  if (token.empty() || token.find_first_not_of("0123456789") != std::string::npos) {
     throw std::runtime_error("Invalid unsigned integer: " + token);
   }
 
@@ -165,9 +160,7 @@ glm::quat readQuat(const Tokens &tokens, std::size_t &cursor) {
   value.y = readFloat(tokens, cursor);
   value.z = readFloat(tokens, cursor);
 
-  const double lengthSquared = static_cast<double>(value.w) * value.w +
-                               static_cast<double>(value.x) * value.x +
-                               static_cast<double>(value.y) * value.y +
+  const double lengthSquared = static_cast<double>(value.w) * value.w + static_cast<double>(value.x) * value.x + static_cast<double>(value.y) * value.y +
                                static_cast<double>(value.z) * value.z;
 
   if (lengthSquared <= 0.0) {
@@ -177,9 +170,7 @@ glm::quat readQuat(const Tokens &tokens, std::size_t &cursor) {
   return value;
 }
 
-void requireValues(const Tokens &tokens, std::size_t cursor, std::size_t count,
-                   std::size_t valuesPerElement,
-                   const std::string &description) {
+void requireValues(const Tokens &tokens, std::size_t cursor, std::size_t count, std::size_t valuesPerElement, const std::string &description) {
   if (count > (tokens.size() - cursor) / valuesPerElement) {
     throw std::runtime_error("Truncated " + description);
   }
@@ -188,8 +179,12 @@ void requireValues(const Tokens &tokens, std::size_t cursor, std::size_t count,
 AnimationKind readAnimationKind(const Tokens &tokens, std::size_t &cursor) {
   const std::string kind = readString(tokens, cursor);
 
+  if (kind == "skeletal") {
+    return AnimationKind::Skeletal;
+  }
+
   if (kind == "vertex") {
-    return AnimationKind::Vertex;
+    throw std::runtime_error("Vertex animation is no longer supported, re-export the model");
   }
 
   if (kind == "transform") {
@@ -199,8 +194,7 @@ AnimationKind readAnimationKind(const Tokens &tokens, std::size_t &cursor) {
   throw std::runtime_error("Unsupported animation type: " + kind);
 }
 
-void readClipHeader(const Tokens &tokens, std::size_t &cursor,
-                    AnimationClip &clip) {
+void readClipHeader(const Tokens &tokens, std::size_t &cursor, AnimationClip &clip) {
   expect(tokens, cursor, "loop");
   clip.loop = readBool(tokens, cursor);
 
@@ -211,15 +205,13 @@ void readClipHeader(const Tokens &tokens, std::size_t &cursor,
   clip.endFrame = readInt(tokens, cursor);
 
   if (clip.startFrame > clip.endFrame) {
-    throw std::runtime_error("Animation '" + clip.name +
-                             "' has an invalid frame range");
+    throw std::runtime_error("Animation '" + clip.name + "' has an invalid frame range");
   }
 }
 
 // Shared by transform poses and attachment poses.
 // Both types expose blenderFrame, location, rotation, and scale.
-template <typename Pose>
-Pose readTransformPose(const Tokens &tokens, std::size_t &cursor) {
+template <typename Pose> Pose readTransformPose(const Tokens &tokens, std::size_t &cursor) {
   Pose pose{};
 
   expect(tokens, cursor, "key_pose");
@@ -237,72 +229,127 @@ Pose readTransformPose(const Tokens &tokens, std::size_t &cursor) {
   return pose;
 }
 
-template <typename Pose>
-void validatePoseFrames(const std::vector<Pose> &poses,
-                        const AnimationClip &clip) {
+template <typename Pose> void validatePoseFrames(const std::vector<Pose> &poses, const AnimationClip &clip) {
   for (std::size_t i = 0; i < poses.size(); ++i) {
     const int frame = poses[i].blenderFrame;
 
     if (frame < clip.startFrame || frame > clip.endFrame) {
-      throw std::runtime_error("Animation '" + clip.name +
-                               "' has a pose outside its frame range");
+      throw std::runtime_error("Animation '" + clip.name + "' has a pose outside its frame range");
     }
 
     if (i > 0 && frame <= poses[i - 1].blenderFrame) {
-      throw std::runtime_error("Animation '" + clip.name +
-                               "' pose frames must be strictly increasing");
+      throw std::runtime_error("Animation '" + clip.name + "' pose frames must be strictly increasing");
     }
   }
 }
 
-void readVertexKeyPoses(const Tokens &tokens, std::size_t &cursor,
-                        AnimationClip &clip, std::size_t vertexCount,
-                        std::size_t poseCount) {
-  // Each pose has at least: key_pose <frame>.
-  requireValues(tokens, cursor, poseCount, 2, "vertex animation");
+glm::mat4 readMat4(const Tokens &tokens, std::size_t &cursor) {
+  glm::mat4 value{1.0f};
+
+  for (int column = 0; column < 4; ++column) {
+    for (int row = 0; row < 4; ++row) {
+      value[column][row] = readFloat(tokens, cursor);
+    }
+  }
+
+  return value;
+}
+
+VertexSkin readVertexSkin(const Tokens &tokens, std::size_t &cursor, std::size_t boneCount) {
+  VertexSkin skin{};
+
+  for (int i = 0; i < 4; ++i) {
+    skin.joints[i] = readUInt32(tokens, cursor);
+
+    if (skin.joints[i] >= boneCount) {
+      throw std::runtime_error("Vertex joint index is out of range");
+    }
+  }
+
+  float total = 0.0f;
+
+  for (int i = 0; i < 4; ++i) {
+    skin.weights[i] = readFloat(tokens, cursor);
+
+    if (skin.weights[i] < 0.0f) {
+      throw std::runtime_error("Vertex weights cannot be negative");
+    }
+
+    total += skin.weights[i];
+  }
+
+  if (std::abs(total - 1.0f) > 1e-3f) {
+    throw std::runtime_error("Vertex weights must add up to one");
+  }
+
+  return skin;
+}
+
+void readBones(const Tokens &tokens, std::size_t &cursor, BlenderModel &model, std::size_t boneCount) {
+  expect(tokens, cursor, "bones");
+
+  requireValues(tokens, cursor, boneCount, 21, "bones");
+
+  model.bones.resize(boneCount);
+
+  for (std::size_t i = 0; i < boneCount; ++i) {
+    Bone &bone = model.bones[i];
+
+    expect(tokens, cursor, "bone");
+    bone.name = readString(tokens, cursor);
+
+    expect(tokens, cursor, "parent");
+    bone.parent = readInt(tokens, cursor);
+
+    if (bone.parent < -1 || bone.parent >= static_cast<int>(i)) {
+      throw std::runtime_error("Bone '" + bone.name + "' must come after its parent");
+    }
+
+    expect(tokens, cursor, "inverse_bind");
+    bone.inverseBind = readMat4(tokens, cursor);
+  }
+}
+
+void readSkeletalKeyPoses(const Tokens &tokens, std::size_t &cursor, AnimationClip &clip, std::size_t boneCount, std::size_t poseCount) {
+
+  requireValues(tokens, cursor, poseCount, 2, "skeletal animation");
 
   for (std::size_t i = 0; i < poseCount; ++i) {
-    AnimationKeyPose pose{};
+    SkeletalKeyPose pose{};
 
     expect(tokens, cursor, "key_pose");
     pose.blenderFrame = readInt(tokens, cursor);
 
-    requireValues(tokens, cursor, vertexCount, 6, "vertex animation pose");
+    requireValues(tokens, cursor, boneCount, 10, "skeletal animation pose");
 
-    pose.positions.resize(vertexCount);
-    pose.normals.resize(vertexCount);
+    pose.bones.resize(boneCount);
 
-    for (std::size_t vertexIndex = 0; vertexIndex < vertexCount;
-         ++vertexIndex) {
-      pose.positions[vertexIndex] = readVec3(tokens, cursor);
-      pose.normals[vertexIndex] = readVec3(tokens, cursor);
+    for (BoneTransform &bone : pose.bones) {
+      bone.location = readVec3(tokens, cursor);
+      bone.rotation = glm::normalize(readQuat(tokens, cursor));
+      bone.scale = readVec3(tokens, cursor);
     }
 
-    clip.keyPoses.push_back(std::move(pose));
+    clip.skeletalKeyPoses.push_back(std::move(pose));
   }
 
-  validatePoseFrames(clip.keyPoses, clip);
+  validatePoseFrames(clip.skeletalKeyPoses, clip);
 }
 
-void readTransformKeyPoses(const Tokens &tokens, std::size_t &cursor,
-                           AnimationClip &clip, std::size_t poseCount) {
-  // key_pose + frame + three labels + ten transform values.
+void readTransformKeyPoses(const Tokens &tokens, std::size_t &cursor, AnimationClip &clip, std::size_t poseCount) {
   requireValues(tokens, cursor, poseCount, 15, "transform animation");
 
   for (std::size_t i = 0; i < poseCount; ++i) {
-    clip.transformKeyPoses.push_back(
-        readTransformPose<TransformAnimationKeyPose>(tokens, cursor));
+    clip.transformKeyPoses.push_back(readTransformPose<TransformAnimationKeyPose>(tokens, cursor));
   }
 
   validatePoseFrames(clip.transformKeyPoses, clip);
 }
 
-void readAttachments(const Tokens &tokens, std::size_t &cursor,
-                     AnimationClip &clip) {
+void readAttachments(const Tokens &tokens, std::size_t &cursor, AnimationClip &clip) {
   expect(tokens, cursor, "attachment_count");
   const std::size_t attachmentCount = readSize(tokens, cursor);
 
-  // attachment <name> bone <name> key_pose_count <count>
   requireValues(tokens, cursor, attachmentCount, 6, "attachments");
 
   for (std::size_t i = 0; i < attachmentCount; ++i) {
@@ -324,8 +371,7 @@ void readAttachments(const Tokens &tokens, std::size_t &cursor,
     requireValues(tokens, cursor, poseCount, 15, "attachment poses");
 
     for (std::size_t poseIndex = 0; poseIndex < poseCount; ++poseIndex) {
-      attachment.keyPoses.push_back(
-          readTransformPose<AttachmentAnimationKeyPose>(tokens, cursor));
+      attachment.keyPoses.push_back(readTransformPose<AttachmentAnimationKeyPose>(tokens, cursor));
     }
 
     validatePoseFrames(attachment.keyPoses, clip);
@@ -333,12 +379,13 @@ void readAttachments(const Tokens &tokens, std::size_t &cursor,
   }
 }
 
-BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
-                       const std::filesystem::path &modelPath) {
+BlenderModel readModel(const Tokens &tokens, std::size_t &cursor, const std::filesystem::path &modelPath) {
   expect(tokens, cursor, "spaceguy_3d");
 
-  if (readInt(tokens, cursor) != 7) {
-    throw std::runtime_error("The v2 importer requires spaceguy_3d 7");
+  const int version = readInt(tokens, cursor);
+
+  if (version != 7 && version != 8) {
+    throw std::runtime_error("The v2 importer requires spaceguy_3d 7 or 8");
   }
 
   BlenderModel model{};
@@ -348,15 +395,13 @@ BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
 
   expect(tokens, cursor, "texture_path");
 
-  const auto textureReference =
-      std::filesystem::u8path(readString(tokens, cursor));
+  const auto textureReference = std::filesystem::u8path(readString(tokens, cursor));
 
   if (textureReference.empty() || textureReference.has_root_path()) {
     throw std::runtime_error("Expected a relative texture path");
   }
 
-  model.texturePath =
-      (modelPath.parent_path() / textureReference).lexically_normal();
+  model.texturePath = (modelPath.parent_path() / textureReference).lexically_normal();
 
   expect(tokens, cursor, "fps");
   model.fps = readFloat(tokens, cursor);
@@ -371,6 +416,13 @@ BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
   expect(tokens, cursor, "index_count");
   const std::size_t indexCount = readSize(tokens, cursor);
 
+  std::size_t boneCount = 0;
+
+  if (version >= 8) {
+    expect(tokens, cursor, "bone_count");
+    boneCount = readSize(tokens, cursor);
+  }
+
   expect(tokens, cursor, "animation_count");
   const std::size_t animationCount = readSize(tokens, cursor);
 
@@ -380,14 +432,26 @@ BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
 
   expect(tokens, cursor, "vertices");
 
-  requireValues(tokens, cursor, vertexCount, 8, "base vertices");
+  // x y z u v nx ny nz [j0 j1 j2 j3 w0 w1 w2 w3]
+  const std::size_t valuesPerVertex = boneCount > 0 ? 16 : 8;
+
+  requireValues(tokens, cursor, vertexCount, valuesPerVertex, "base vertices");
 
   model.vertices.resize(vertexCount);
 
-  for (Vertex &vertex : model.vertices) {
+  if (boneCount > 0) {
+    model.skin.resize(vertexCount);
+  }
+
+  for (std::size_t i = 0; i < vertexCount; ++i) {
+    Vertex &vertex = model.vertices[i];
     vertex.pos = readVec3(tokens, cursor);
     vertex.uv = readVec2(tokens, cursor);
     vertex.normal = readVec3(tokens, cursor);
+
+    if (boneCount > 0) {
+      model.skin[i] = readVertexSkin(tokens, cursor, boneCount);
+    }
   }
 
   expect(tokens, cursor, "indices");
@@ -402,6 +466,10 @@ BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
     if (index >= vertexCount) {
       throw std::runtime_error("Vertex index is out of range");
     }
+  }
+
+  if (version >= 8) {
+    readBones(tokens, cursor, model, boneCount);
   }
 
   expect(tokens, cursor, "animations");
@@ -421,12 +489,15 @@ BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
     const std::size_t poseCount = readSize(tokens, cursor);
 
     if (poseCount == 0) {
-      throw std::runtime_error("Animation '" + clip.name +
-                               "' must contain at least one pose");
+      throw std::runtime_error("Animation '" + clip.name + "' must contain at least one pose");
     }
 
-    if (clip.kind == AnimationKind::Vertex) {
-      readVertexKeyPoses(tokens, cursor, clip, vertexCount, poseCount);
+    if (clip.kind == AnimationKind::Skeletal) {
+      if (boneCount == 0) {
+        throw std::runtime_error("Animation '" + clip.name + "' is skeletal but the model has no bones");
+      }
+
+      readSkeletalKeyPoses(tokens, cursor, clip, boneCount, poseCount);
 
       readAttachments(tokens, cursor, clip);
     } else {
@@ -447,9 +518,7 @@ BlenderModel readModel(const Tokens &tokens, std::size_t &cursor,
 
 BlenderModel loadModel(const std::string &path) {
   try {
-    const auto modelPath =
-        std::filesystem::absolute(std::filesystem::u8path(path))
-            .lexically_normal();
+    const auto modelPath = std::filesystem::absolute(std::filesystem::u8path(path)).lexically_normal();
 
     std::ifstream file(modelPath);
 
@@ -495,8 +564,7 @@ BlenderTransformModel loadTransformModel(const std::string &path) {
   return model;
 }
 
-static ImporterTransform readTransform(const Tokens &tokens,
-                                       std::size_t &cursor) {
+static ImporterTransform readTransform(const Tokens &tokens, std::size_t &cursor) {
   ImporterTransform transform{};
 
   expect(tokens, cursor, "position");

@@ -6,9 +6,8 @@
 
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
-
-std::vector<Blender::V2::BlenderModel> animatedModels;
-static uint32_t globalPositionOffset = 0;
+#include <stdexcept>
+#include <vector>
 
 static float getCurrentBlenderFrame(const AnimationComponent &animation, const Renderable &renderable, const AnimationClipGpu &clip) {
 
@@ -191,6 +190,128 @@ static void updateTransitionAnimation(int entity) {
   }
 }
 
+static uint32_t nextFreeBonePaletteIndex = 0;
+
+static uint32_t allocateBonePalette(uint32_t boneCount) {
+  if (nextFreeBonePaletteIndex + boneCount > SG_BONE_PALETTE_MAT4_COUNT) {
+    throw std::runtime_error("Bone palette is full, raise SG_BONE_PALETTE_MAT4_COUNT");
+  }
+
+  const uint32_t base = nextFreeBonePaletteIndex;
+  nextFreeBonePaletteIndex += boneCount;
+  return base;
+}
+
+static BonePose blendBonePose(const BonePose &a, const BonePose &b, float t) {
+  return BonePose{
+      .location = glm::mix(a.location, b.location, t),
+      // glm::slerp takes the short way round when q and -q both show up.
+      .rotation = glm::normalize(glm::slerp(a.rotation, b.rotation, t)),
+      .scale = glm::mix(a.scale, b.scale, t),
+  };
+}
+
+static void sampleClipPose(const Renderer::Types::AnimatedMesh &mesh, const AnimationClipGpu &clip, float frame, std::vector<BonePose> &out) {
+  out.resize(mesh.boneCount());
+
+  if (clip.keyPoseCount == 0) {
+    return;
+  }
+
+  uint32_t previousIndex = 0;
+  uint32_t nextIndex = clip.keyPoseCount - 1;
+
+  for (uint32_t i = 0; i < clip.keyPoseCount; ++i) {
+    const AnimationKeyPoseGpu &pose = mesh.keyPoses[clip.firstKeyPose + i];
+
+    if (static_cast<float>(pose.blenderFrame) <= frame) {
+      previousIndex = i;
+    }
+
+    if (static_cast<float>(pose.blenderFrame) >= frame) {
+      nextIndex = i;
+      break;
+    }
+  }
+
+  const AnimationKeyPoseGpu &previous = mesh.keyPoses[clip.firstKeyPose + previousIndex];
+  const AnimationKeyPoseGpu &next = mesh.keyPoses[clip.firstKeyPose + nextIndex];
+
+  float t = 0.0f;
+
+  if (next.blenderFrame != previous.blenderFrame) {
+    t = (frame - static_cast<float>(previous.blenderFrame)) / static_cast<float>(next.blenderFrame - previous.blenderFrame);
+    t = glm::clamp(t, 0.0f, 1.0f);
+  }
+
+  for (uint32_t bone = 0; bone < mesh.boneCount(); ++bone) {
+    out[bone] = blendBonePose(mesh.bonePoses[previous.firstBonePose + bone], mesh.bonePoses[next.firstBonePose + bone], t);
+  }
+}
+
+static void evaluateLocalPose(int entity) {
+  const Renderable &renderable = getRenderable(entity);
+  AnimationComponent &animation = getAnimation(entity);
+  const Renderer::Types::AnimatedMesh &mesh = *renderable.animatedMeshV2;
+
+  if (!animation.transition.isTransitioning) {
+    const AnimationClipGpu &clip = mesh.animations[animation.activeAnimation];
+    sampleClipPose(mesh, clip, getCurrentBlenderFrame(animation, renderable, clip), animation.localPose);
+    return;
+  }
+
+  const AnimationClipGpu &nextClip = mesh.animations[animation.transition.nextActiveAnimation];
+
+  std::vector<BonePose> target = animation.localPose;
+  sampleClipPose(mesh, nextClip, static_cast<float>(nextClip.startFrame), target);
+
+  if (animation.transitionFromPose.size() != target.size()) {
+    animation.transitionFromPose = target;
+  }
+
+  const float t = glm::clamp(animation.transition.animationTimeSeconds / animation.transition.duration, 0.0f, 1.0f);
+
+  animation.localPose.resize(target.size());
+
+  for (size_t bone = 0; bone < target.size(); ++bone) {
+    animation.localPose[bone] = blendBonePose(animation.transitionFromPose[bone], target[bone], t);
+  }
+}
+
+static void updateSkeleton(int entity, Renderer::Shaders::BonePaletteBank::Data &bonePalette) {
+  const Renderable &renderable = getRenderable(entity);
+  AnimationComponent &animation = getAnimation(entity);
+
+  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
+    return;
+  }
+
+  const Renderer::Types::AnimatedMesh &mesh = *renderable.animatedMeshV2;
+  const uint32_t boneCount = mesh.boneCount();
+
+  if (boneCount == 0) {
+    return;
+  }
+
+  if (animation.bonePaletteBase == UINT32_MAX) {
+    animation.bonePaletteBase = allocateBonePalette(boneCount);
+  }
+
+  evaluateLocalPose(entity);
+
+  std::vector<glm::mat4> model(boneCount);
+
+  for (uint32_t bone = 0; bone < boneCount; ++bone) {
+    const BonePose &pose = animation.localPose[bone];
+    const glm::mat4 local = transformToModel(pose.location, pose.rotation, pose.scale);
+    const int parent = mesh.boneParents[bone];
+
+    model[bone] = parent < 0 ? local : model[parent] * local;
+
+    Renderer::Shaders::BonePaletteBank::setFloat4x4(bonePalette, animation.bonePaletteBase + bone, model[bone] * mesh.inverseBinds[bone]);
+  }
+}
+
 void updateAttachmentAnimations() {
   for (AttachmentAnimationComponent &attachment : resources.attachmentAnimationComponents) {
     if (!isEntityAlive(attachment.entity) || !isEntityAlive(attachment.parentEntity)) {
@@ -266,49 +387,16 @@ void updateAttachmentAnimations() {
 }
 
 Blender::V2::BlenderModel loadAnimatedModel(std::string path) {
-  auto newModel = Blender::V2::loadModel(path);
+  Blender::V2::BlenderModel model = Blender::V2::loadModel(path);
 
-  newModel.globalPositionOffset = globalPositionOffset;
-
-  for (auto &a : newModel.animations) {
-    for (auto &k : a.keyPoses) {
-      globalPositionOffset += k.positions.size() * 2;
-    }
+  if (model.bones.empty()) {
+    throw std::runtime_error(path + ": expected a skinned model (bone_count > 0)");
   }
 
-  animatedModels.push_back(newModel);
-
-  return newModel;
+  return model;
 }
 
-void initAnimations(std::vector<glm::vec4> &vertAnimSSBankData, Renderer::BufferAllocation &vertAnimSBBankAllocations, Renderer::VDevice &vDevice,
-                    vk::raii::CommandPool &commandPool) {
-  vertAnimSSBankData.reserve(SG_STORAGE_ANIMATION_SLOTS);
-
-  for (size_t i = 0; i < SG_STORAGE_ANIMATION_SLOTS; i++) {
-    vertAnimSSBankData.emplace_back(glm::vec4(0.0f));
-  }
-
-  size_t cursor = 0;
-  for (auto &animatedModel : animatedModels) {
-    for (auto &ani : animatedModel.animations) {
-      for (auto &kp : ani.keyPoses) {
-        for (size_t i = 0; i < kp.positions.size(); ++i) {
-          vertAnimSSBankData[cursor++] = glm::vec4{kp.positions[i], 1.0f};
-          vertAnimSSBankData[cursor++] = glm::vec4{kp.normals[i], 0.0f};
-        }
-      }
-    }
-  }
-
-  vertAnimSBBankAllocations = Renderer::createDeviceLocalBuffer<glm::vec4>(vDevice, commandPool, vertAnimSSBankData,
-                                                                           vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst);
-
-  vertAnimSSBankData.clear();
-  animatedModels.clear();
-}
-
-void updateAnimations() {
+void updateAnimations(Renderer::Shaders::BonePaletteBank::Data &bonePalette) {
   for (AnimationComponent &animation : resources.animations) {
     if (!isEntityAlive(animation.entity))
       continue;
@@ -317,83 +405,10 @@ void updateAnimations() {
     } else {
       updateTransitionAnimation(animation.entity);
     }
+    updateSkeleton(animation.entity, bonePalette);
     updateAttachmentAnimations();
     updateTransformAnimation(animation.entity);
   }
-}
-
-AnimationDataFromObject getAnimationDataFromEntity(int entity) {
-  const Renderable &renderable = getRenderable(entity);
-  const AnimationComponent &animation = getAnimation(entity);
-
-  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
-    return {};
-  }
-
-  const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
-
-  const uint32_t first = clip.firstKeyPose;
-  const uint32_t count = clip.keyPoseCount;
-
-  if (count == 0) {
-    return {};
-  }
-
-  const float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
-
-  uint32_t previousIndex = 0;
-  uint32_t nextIndex = count - 1;
-
-  for (uint32_t i = 0; i < count; ++i) {
-    const AnimationKeyPoseGpu &pose = renderable.animatedMeshV2->keyPoses[first + i];
-
-    if (static_cast<float>(pose.blenderFrame) <= currentFrame) {
-      previousIndex = i;
-    }
-
-    if (static_cast<float>(pose.blenderFrame) >= currentFrame) {
-      nextIndex = i;
-      break;
-    }
-  }
-
-  const AnimationKeyPoseGpu &previousPose = renderable.animatedMeshV2->keyPoses[first + previousIndex];
-
-  const AnimationKeyPoseGpu &nextPose = renderable.animatedMeshV2->keyPoses[first + nextIndex];
-
-  float interpolation = 0.0f;
-
-  if (nextPose.blenderFrame != previousPose.blenderFrame) {
-    interpolation = (currentFrame - static_cast<float>(previousPose.blenderFrame)) / static_cast<float>(nextPose.blenderFrame - previousPose.blenderFrame);
-  }
-
-  return AnimationDataFromObject{
-      .previousPositionOffset = previousPose.positionOffset,
-      .nextPositionOffset = nextPose.positionOffset,
-      .interpolation = interpolation,
-  };
-}
-
-AnimationDataFromObject getTransitionAnimationDataFromEntity(int entity) {
-  const Renderable &renderable = getRenderable(entity);
-  const AnimationComponent &animation = getAnimation(entity);
-
-  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
-    return {};
-  }
-
-  const AnimationKeyPoseGpu &previousPose = renderable.animatedMeshV2->keyPoses[animation.transition.startPose];
-
-  const AnimationKeyPoseGpu &nextPose = renderable.animatedMeshV2->keyPoses[animation.transition.nextPose];
-
-  float interpolation = animation.transition.animationTimeSeconds / animation.transition.duration;
-  interpolation = glm::clamp(interpolation, 0.f, 1.0f);
-
-  return AnimationDataFromObject{
-      .previousPositionOffset = previousPose.positionOffset,
-      .nextPositionOffset = nextPose.positionOffset,
-      .interpolation = interpolation,
-  };
 }
 
 bool hasTransitionAnimationEnded(int entity) {
@@ -478,26 +493,10 @@ bool hasActiveAnimationReachedFrame(int entity, float frame) {
   return false;
 }
 
-void transitionToAnimation(AnimationComponent &animation, Renderable &renderable, uint32_t nextAnimation) {
+void transitionToAnimation(AnimationComponent &animation, [[maybe_unused]] Renderable &renderable, uint32_t nextAnimation) {
   animation.transition.isTransitioning = true;
   animation.transition.nextActiveAnimation = nextAnimation;
-  animation.transition.nextPose = renderable.animatedMeshV2->animations[nextAnimation].firstKeyPose;
   animation.transition.animationTimeSeconds = 0.0f;
 
-  float currentFrame = animation.activeFrame;
-  uint32_t firstKeyPoseIndex = 0;
-  uint32_t firstKeyPose = renderable.animatedMeshV2->animations[animation.activeAnimation].firstKeyPose;
-  uint32_t keyPoseCount = renderable.animatedMeshV2->animations[animation.activeAnimation].keyPoseCount;
-
-  for (uint32_t i = 0; i < keyPoseCount; ++i) {
-    const AnimationKeyPoseGpu &pose = renderable.animatedMeshV2->keyPoses[firstKeyPose + i];
-
-    if (static_cast<float>(pose.blenderFrame) <= currentFrame) {
-      firstKeyPoseIndex = i;
-    } else {
-      break;
-    }
-  }
-
-  animation.transition.startPose = renderable.animatedMeshV2->animations[animation.activeAnimation].firstKeyPose + firstKeyPoseIndex;
+  animation.transitionFromPose = animation.localPose;
 }
