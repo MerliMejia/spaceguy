@@ -33,6 +33,7 @@ add_executable(spaceguy
     src/engine/input/orbitCamera.cpp
     src/systems/particlesSystem.cpp
     src/gameplay/world.cpp
+    src/systems/finiteStateMachine.cpp
 )
 
 # Slang -> SPIR-V

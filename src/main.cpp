@@ -1,5 +1,4 @@
 
-#include "behaviors/decisionTree.h"
 #include "engine/blender/v2/importer.h"
 #include "engine/input/orbitCamera.h"
 #include "engine/renderer/images/vTexture.h"
@@ -10,6 +9,7 @@
 #include "glm/ext/vector_float3.hpp"
 #include "glm/fwd.hpp"
 #include "systems/animationSystem.h"
+#include "systems/finiteStateMachine.h"
 #include "systems/particlesSystem.h"
 #include "systems/resourceManagementSystem.h"
 #include "utils/generators.h"
@@ -18,8 +18,6 @@
 #include "utils/types.h"
 #include "utils/v2/animations.h"
 #include <GLFW/glfw3.h>
-#include <cstddef>
-#include <cstdint>
 #include <cstdlib>
 #include <glm/ext/matrix_clip_space.hpp> // orthoRH_ZO
 #include <glm/glm.hpp>
@@ -36,11 +34,16 @@ Renderer::Images::VTexture *particleTexture;
 Renderer::Types::AnimatedMesh guyMesh;
 Renderer::Images::VTexture *guyDiffuse;
 BasicGameObject guyGameObject;
-BasicGameObject guyGameObject2;
 
 // Testing...
-int dustParticleEmitter1 = -1;
-int dustParticleEmitter2 = -1;
+int dustParticleEmitter = -1;
+
+FSM::State startKameha{};
+FSM::Transition toShootKameha{};
+FSM::State shootKameha{};
+FSM::Transition endKameha{};
+
+FSM::Machine kamehaMachine{};
 
 int main() {
   try {
@@ -70,9 +73,6 @@ int main() {
       guyGameObject = createAnimatedGameObject(guyModel, guyMesh, guyModel.globalPositionOffset, guyTransform, uniformsBank, renderer.renderGraph.commandPool,
                                                renderer.vDevice, guyDiffuse->index);
 
-      guyGameObject2 = createAnimatedGameObject(guyModel, guyMesh, guyModel.globalPositionOffset * 2, guy2Transform, uniformsBank,
-                                                renderer.renderGraph.commandPool, renderer.vDevice, guyDiffuse->index);
-
       auto dustBlenderModel = Blender::V2::loadModel("assets/kkh_dust_particle_v2.3d");
 
       particleMesh =
@@ -81,39 +81,46 @@ int main() {
       particleTexture = renderer.renderGraph.vTextureManager.createTexture(dustBlenderModel.texturePath.string(), renderer.vDevice,
                                                                            renderer.renderGraph.commandPool, renderer.vDevice.graphicsQueue);
 
-      // Dust particle 1
-      Transform dustParticleTransform1;
-      dustParticleTransform1.position = glm::vec3{0.0f, 0.0f, 0.2f};
-      dustParticleTransform1.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-      dustParticleTransform1.scale = glm::vec3(1.0f);
+      Transform dustParticleTransform;
+      dustParticleTransform.position = glm::vec3{0.0f, 0.0f, 0.2f};
+      dustParticleTransform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+      dustParticleTransform.scale = glm::vec3(1.0f);
 
-      dustParticleEmitter1 = createEntity();
-      ParticleEmitterComponent &particleEmitter = addParticleEmitterComponent(dustParticleEmitter1);
+      dustParticleEmitter = createEntity();
+      ParticleEmitterComponent &particleEmitter = addParticleEmitterComponent(dustParticleEmitter);
       particleEmitter.particleMesh = &particleMesh;
       particleEmitter.textureIndex = particleTexture->index;
       Gameplay::Configs::setDustParticleEmitter(particleEmitter);
+      particleEmitter.visible = false;
 
-      TransformComponent &peTc = addTransform(dustParticleEmitter1);
-      peTc.model = transformToModel(dustParticleTransform1.position, dustParticleTransform1.rotation, dustParticleTransform1.scale);
+      TransformComponent &peTc = addTransform(dustParticleEmitter);
+      peTc.model = transformToModel(dustParticleTransform.position, dustParticleTransform.rotation, dustParticleTransform.scale);
 
       Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, peTc.modelIndex, peTc.model);
 
-      // Dust particle 2
-      Transform dustParticleTransform2;
-      dustParticleTransform2.position = glm::vec3{5.0f, 5.0f, 0.2f};
-      dustParticleTransform2.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-      dustParticleTransform2.scale = glm::vec3(1.0f);
+      auto &animation = getAnimation(guyGameObject.entity);
+      auto &renderable = getRenderable(guyGameObject.entity);
 
-      dustParticleEmitter2 = createEntity();
-      ParticleEmitterComponent &particleEmitter2 = addParticleEmitterComponent(dustParticleEmitter2);
-      particleEmitter2.particleMesh = &particleMesh;
-      particleEmitter2.textureIndex = particleTexture->index;
-      Gameplay::Configs::setDustParticleEmitter(particleEmitter2);
+      startKameha.onEnter = [&]() {
+        auto &pe = getParticleEmitterComponent(dustParticleEmitter);
+        transitionToAnimation(animation, renderable, Animations::Guy::kameha_start);
+        pe.visible = true;
+        pe.time = 0;
+      };
 
-      TransformComponent &peTc2 = addTransform(dustParticleEmitter2);
-      peTc2.model = transformToModel(dustParticleTransform2.position, dustParticleTransform2.rotation, dustParticleTransform2.scale);
+      toShootKameha.conditions = [&]() {
+        auto &pe = getParticleEmitterComponent(dustParticleEmitter);
+        return (hasTransitionAnimationEnded(guyGameObject.entity) && pe.visible == false);
+      };
+      toShootKameha.to = &shootKameha;
 
-      Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, peTc2.modelIndex, peTc2.model);
+      startKameha.transitions.push_back(toShootKameha);
+
+      shootKameha.onEnter = [&]() { transitionToAnimation(animation, renderable, Animations::Guy::kameha_shoot); };
+
+      endKameha.conditions = [&]() { return hasTransitionAnimationEnded(guyGameObject.entity); };
+
+      shootKameha.transitions.push_back(endKameha);
 
       initParticlesSystem();
       initAnimations(renderer.renderGraph.context.vertAnimSSBankData, renderer.renderGraph.context.vertAnimSBBankAllocations, renderer.vDevice,
@@ -121,36 +128,21 @@ int main() {
     };
 
     bool isKeyPressed = false;
-    int animationCounter = 0;
 
     renderer.onUpdate = [&]() {
       auto &uniformsBank = renderer.renderGraph.context.globalUniformBufferData.data;
       auto &pushConstantsBank = renderer.renderGraph.context.pushConstantBank;
-      auto &animation = getAnimation(guyGameObject.entity);
-      auto &renderable = getRenderable(guyGameObject.entity);
 
       if (glfwGetKey(renderer.window.handler, GLFW_KEY_RIGHT) == GLFW_PRESS) {
         if (!isKeyPressed) {
-
-          if (animationCounter == 0) {
-            transitionToAnimation(animation, renderable, Animations::Guy::kameha_start);
-          } else if (animationCounter == 1) {
-            transitionToAnimation(animation, renderable, Animations::Guy::kameha_shoot);
-          } else if (animationCounter == 2) {
-            transitionToAnimation(animation, renderable, Animations::Guy::running);
-          } else if (animationCounter > 2) {
-            transitionToAnimation(animation, renderable, Animations::Guy::iddle);
-            animationCounter = 0;
-          }
-
           isKeyPressed = true;
-          animationCounter++;
+          kamehaMachine.currentState = &startKameha;
         }
       } else {
         isKeyPressed = false;
       }
 
-      if (auto *tc = tryGetTransform(dustParticleEmitter1)) {
+      if (auto *tc = tryGetTransform(dustParticleEmitter)) {
         Transform t = modelToTransform(tc->model);
 
         rotateTransform(t, 1.0f, glm::vec3(0.0f, 0.0f, 1.0f), timeState.deltaTime);
@@ -164,24 +156,12 @@ int main() {
         Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, tc->modelIndex, tc->model);
       }
 
-      if (auto *tc2 = tryGetTransform(dustParticleEmitter2)) {
-        Transform t = modelToTransform(tc2->model);
-
-        rotateTransform(t, 1.0f, glm::vec3(0.0f, 0.0f, 1.0f), timeState.deltaTime);
-
-        if (t.scale.x < 0.5f) {
-          t.scale += 0.05f * timeState.deltaTime;
-        }
-
-        tc2->model = transformToModel(t.position, t.rotation, t.scale);
-
-        Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, tc2->modelIndex, tc2->model);
-      }
-
       world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
       updateParticlesSystem(renderer.renderGraph);
       updateAnimations();
+
+      kamehaMachine.run();
 
       renderer.vDevice.device.waitIdle();
       processDestroyQueue();

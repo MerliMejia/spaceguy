@@ -109,6 +109,9 @@ void initParticlesSystem() {
 
 void updateParticlesSystem(Renderer::RenderGraph::RenderGraph &renderGraph) {
   for (auto &emitter : resources.particleEmitters) {
+    if (!emitter.visible)
+      continue;
+
     emitter.time += timeState.deltaTime;
 
     if (emitter.time >= emitter.duration && emitter.burst.lastBurst > 0 && emitter.time - emitter.burst.lastBurst >= emitter.particleOverTime.maxAge &&
