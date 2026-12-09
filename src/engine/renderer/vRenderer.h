@@ -9,11 +9,9 @@
 #include "vSwapChain.h"
 #include "window.h"
 #include <GLFW/glfw3.h>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 
-#include "../../systems/animationSystem.h"
 #include "../../systems/resourceManagementSystem.h"
 #include "../../utils/time.h"
 
@@ -96,6 +94,8 @@ struct VRenderer {
                                                               renderable.textureIndex != -1 ? renderable.textureIndex : SG_MAX_TEXTURES - 1);
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX, renderGraph.sampledDepthTexture->index);
+
+                pushMaterial(pushConstantsBank, renderable);
               }};
 
           // depthTestingGroups[renderGraph.depthTestPipelines.staticPipeline]
@@ -124,6 +124,8 @@ struct VRenderer {
                                                               renderable.textureIndex != -1 ? renderable.textureIndex : SG_MAX_TEXTURES - 1);
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX, renderGraph.sampledDepthTexture->index);
+
+                pushMaterial(pushConstantsBank, renderable);
               }};
 
           depthTestingGroups[renderGraph.depthTestPipelines.animatedPipeline].renderCalls.emplace_back(animatedRenderCall);
@@ -179,5 +181,21 @@ struct VRenderer {
   }
 
   void cleanup() { window.cleanup(); }
+
+  static void pushMaterial(Renderer::Shaders::PushConstantsBank::PushConstantData &bank, const Renderable &renderable) {
+    namespace PCB = Renderer::Shaders::PushConstantsBank;
+    const DisneyMaterial &m = renderable.material;
+
+    PCB::setFloat3(bank, SG_PUSH_MAT_BASE_COLOR, m.baseColor);
+    PCB::setFloat(bank, SG_PUSH_MAT_METALLIC, m.metallic);
+    PCB::setFloat(bank, SG_PUSH_MAT_SUBSURFACE, m.subsurface);
+    PCB::setFloat(bank, SG_PUSH_MAT_SPECULAR, m.specular);
+    PCB::setFloat(bank, SG_PUSH_MAT_ROUGHNESS, m.roughness);
+    PCB::setFloat(bank, SG_PUSH_MAT_SPECULAR_TINT, m.specularTint);
+    PCB::setFloat(bank, SG_PUSH_MAT_ANISOTROPIC, m.anisotropic);
+    PCB::setFloat(bank, SG_PUSH_MAT_SHEEN, m.sheen);
+    PCB::setFloat(bank, SG_PUSH_MAT_SHEEN_TINT, m.sheenTint);
+    PCB::setFloat2(bank, SG_PUSH_MAT_CLEARCOAT, glm::vec2(m.clearcoat, m.clearcoatGloss));
+  }
 };
 } // namespace Renderer

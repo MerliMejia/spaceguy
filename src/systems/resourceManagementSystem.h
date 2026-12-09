@@ -4,6 +4,7 @@
 #include "../engine/renderer/shaders/shaders.h"
 #include "../utils/math.h"
 #include "../utils/types.h"
+#include "../utils/v2/materials.h"
 #include "engine/renderer/renderGraph/renderGraphUtils.h"
 #include "glm/fwd.hpp"
 #include <algorithm>
@@ -26,6 +27,7 @@ struct Renderable {
   bool visible = true;
   bool unlit = false;
   uint32_t textureIndex = -1;
+  DisneyMaterial material{};
 };
 
 struct TransformComponent {

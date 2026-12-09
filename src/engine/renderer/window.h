@@ -11,7 +11,6 @@
 #error Unsupported platform
 #endif
 
-#define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
 
@@ -34,8 +33,7 @@ struct Window {
     GLFWmonitor *monitor = glfwGetPrimaryMonitor();
     const GLFWvidmode *mode = glfwGetVideoMode(monitor);
 
-    handler = glfwCreateWindow(mode->width, mode->height, name.c_str(), nullptr,
-                               nullptr);
+    handler = glfwCreateWindow(mode->width, mode->height, name.c_str(), nullptr, nullptr);
   }
 
   void update(std::function<void()> callback) {

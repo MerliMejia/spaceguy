@@ -16,7 +16,7 @@ struct World {
   ViewProjMatrices sun;
   Renderer::Types::Mesh floorMesh;
   Renderer::Images::VTexture *floorDiffuse;
-  glm::vec3 sunColorIntensity = glm::vec3{0.6f, 0.6f, 0.6f};
+  glm::vec3 sunColorIntensity = glm::vec3{1.0f, 1.0f, 1.0f};
   glm::vec3 sunPosition = glm::vec3(10.7f, -24.6f, 17.0f);
 };
 

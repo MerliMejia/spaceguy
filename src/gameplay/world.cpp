@@ -1,6 +1,13 @@
 #include "world.h"
+#include "engine/blender/v2/importer.h"
+#include "glm/fwd.hpp"
+#include "glm/trigonometric.hpp"
+#include "systems/resourceManagementSystem.h"
 
 namespace Gameplay {
+
+inline Renderer::Types::Mesh sphereMesh;
+
 void initWorld(World &world, GLFWwindow *windowHandler, Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
   world.worldData = Blender::V2::loadWorldData();
 

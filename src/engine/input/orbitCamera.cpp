@@ -62,7 +62,7 @@ void OrbitCamera::update(uint32_t width, uint32_t height, Renderer::Shaders::Uni
     // Mouse Y: move closer to or farther from the target.
     distance = glm::length(offset);
     distance *= std::exp(deltaMouse.y * zoomSen);
-    distance = std::clamp(distance, 20.0f, 50.0f);
+    distance = std::clamp(distance, minDistance, maxDistance);
   }
 
   position = target + glm::normalize(offset) * distance;

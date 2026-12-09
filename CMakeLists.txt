@@ -76,6 +76,7 @@ target_compile_definitions(spaceguy
     GLM_FORCE_DEPTH_ZERO_TO_ONE
     GLM_FORCE_RADIANS
     VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
+    GLFW_INCLUDE_VULKAN
 )
 
 target_include_directories(spaceguy

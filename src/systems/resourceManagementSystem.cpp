@@ -4,6 +4,7 @@
 #include "../engine/renderer/shaders/shaders.h"
 #include "../utils/generators.h"
 #include "../utils/math.h"
+#include "utils/v2/materials.h"
 #include <concepts>
 #include <stdexcept>
 #include <string>
@@ -315,6 +316,7 @@ BasicGameObject createBasicGameObject(Blender::V2::BlenderModel blenderModel, Re
   Renderable &renderable = addRenderable(entity);
   renderable.meshV2 = &mesh;
   renderable.textureIndex = textureIndex;
+  renderable.material = DisneyMaterial{};
 
   TransformComponent &tc = addTransform(entity);
   Transform floorT = modelToTransform(tc.model);
@@ -329,9 +331,9 @@ BasicGameObject createBasicGameObject(Blender::V2::BlenderModel blenderModel, Re
   return BasicGameObject{.entity = entity};
 }
 
-BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel, Renderer::Types::AnimatedMesh &mesh,
-                                         Transform transform, Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool,
-                                         Renderer::VDevice &vDevice, uint32_t textureIndex) {
+BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel, Renderer::Types::AnimatedMesh &mesh, Transform transform,
+                                         Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
+                                         uint32_t textureIndex) {
 
   mesh = Renderer::Generators::generateAnimatedMesh(blenderModel, commandPool, vDevice);
 
@@ -340,6 +342,7 @@ BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel,
   renderable.animatedMeshV2 = &mesh;
   renderable.textureIndex = textureIndex;
   renderable.renderKind = ObjectRenderKind::Animated;
+  renderable.material = DisneyMaterial{};
 
   TransformComponent &tc = addTransform(entity);
   Transform floorT = modelToTransform(tc.model);

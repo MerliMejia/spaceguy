@@ -7,7 +7,7 @@ namespace Renderer {
 namespace Shaders {
 struct BankManager {
   constexpr static int MODELS_FROM = 0;
-  constexpr static int MAX_MODELS = 20;
+  constexpr static int MAX_MODELS = 128;
 
   int mat4Index = MAX_MODELS;
 

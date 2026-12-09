@@ -19,6 +19,8 @@ struct OrbitCamera {
   float clipStart = 0;
   float clipEnd = 0;
   float distance = 20.0f;
+  float minDistance = 3.0f;
+  float maxDistance = 50.0f;
   float yaw = 0.0f;
   float pitch = 0.0f;
   float orbitSen = 0.005f;

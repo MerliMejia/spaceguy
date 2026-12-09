@@ -1,4 +1,5 @@
 import banks;
+import disney;
 #include "banks_shared.h"
 
 struct VSInput {
@@ -92,47 +93,99 @@ VSOutput vertAnimated(SkinnedVSInput input) {
 
 [shader("fragment")]
 float4 fragMain(VSOutput input) : SV_Target {
-  // Clip space -> NDC ([-1, 1] on x and y). w is 1 for ortho
-  float3 ndc = input.sunClipPos.xyz / input.sunClipPos.w;
+  // Hemisphere ambient colors
+  static const float3 kAmbientUp = float3(0.175, 0.2, 0.25);
+  static const float3 kAmbientDown = float3(0.075, 0.065, 0.06);
 
-  // NDC -> texture UV ([0, 1]). Vulkan's +y down matches texture v, so no flip.
-  float2 uv = ndc.xy * 0.5 + 0.5;
+  static const float kShadowBias = 0.001;
 
-  int depthTexIndex = PushConstantsBank::getInt(SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX);
+  // Textures
   int diffTexIndex = PushConstantsBank::getInt(SG_PUSH_DIFF_TEX_INDEX);
-  float3 sunPos = UniformBank::getFloat3(SG_SUN_POS_INDEX);
-  float3 sunIntensity = UniformBank::getFloat3(SG_SUN_INTENSITY_INDEX);
-
-  Texture2D<float4> depthTestTex = textures[depthTexIndex];
-
-  // Depth lives in .r only.
-  float depth = depthTestTex.Sample(textureSampler, uv).r;
-
   Texture2D<float4> diffuseTexture = textures[diffTexIndex];
   float2 sampledUv = float2(input.uv.x, 1.0f - input.uv.y);
-  float4 sampledColor = diffuseTexture.Sample(textureSampler, sampledUv);
+  float4 sampledColor = diffuseTexture.Sample(textureSampler, sampledUv); // sRGB image -> linear
 
-  float3 N = input.worldNormal;
+  // Shading vectors (world space)
+  float3 sunPos = UniformBank::getFloat3(SG_SUN_POS_INDEX);
+  float3 viewPos = UniformBank::getFloat3(SG_VIEW_POS_INDEX);
+  float3 sunIntensity = UniformBank::getFloat3(SG_SUN_INTENSITY_INDEX);
+
+  float3 N = normalize(input.worldNormal);
   float3 L = normalize(sunPos - input.worldPosition);
+  float3 V = normalize(viewPos - input.worldPosition);
 
-  float sunFactor = 0.5f;
-  bool facingSun = dot(N, L) > 0;
+  // Tangent frame without a tangent attribute: "latitude" tangent around world Z.
+  // Smooth everywhere except exactly at the poles (N = +-Z), where it falls back to world X.
+  float3 tangentAxis = (abs(N.z) < 0.999) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+  float3 X = normalize(cross(tangentAxis, N));
+  float3 Y = cross(N, X);
 
-  float lightFactor = max(dot(N, L) * sunFactor + sunFactor, 0);
-  float4 upColor = float4(0.35f, 0.4f, sunFactor, 1.0f);
-  float4 downColor = float4(0.15f, 0.13f, 0.12f, 1.0f);
-  float ambientFactor = N.z * sunFactor + sunFactor;
-  float4 ambientColor = lerp(downColor, upColor, ambientFactor);
+  float NdotL = dot(N, L);
 
-  if (facingSun) {
-    bool inShadows = (ndc.z - 0.001f <= depth) ? false : true;
+  // Shadow visibility (1 = lit, 0 = shadowed)
+  // Clip space -> NDC. w is 1 for ortho
+  float3 ndc = input.sunClipPos.xyz / input.sunClipPos.w;
+  // NDC -> texture UV. Vulkan's +y down matches texture v, so no flip.
+  float2 shadowUv = ndc.xy * 0.5 + 0.5;
 
-    if (inShadows) {
-      lightFactor = lightFactor * 0.5f;
-    }
-  }
+  int depthTexIndex = PushConstantsBank::getInt(SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX);
+  Texture2D<float4> depthTestTex = textures[depthTexIndex];
+  float depth = depthTestTex.Sample(textureSampler, shadowUv).r; // depth lives in .r
 
-  float4 shadedColor = (sampledColor * ambientColor) + (sampledColor * float4(sunIntensity, 1.0f) * lightFactor);
+  bool outsideShadowMap = any(shadowUv < 0.0) || any(shadowUv > 1.0) || ndc.z > 1.0;
+  bool inShadow = !outsideShadowMap && (ndc.z - kShadowBias > depth);
+  float visibility = inShadow ? 0.0 : 1.0;
 
-  return shadedColor;
+  float2 coat = PushConstantsBank::getFloat2(SG_PUSH_MAT_CLEARCOAT);
+
+  DisneyMaterial mat;
+  mat.baseColor = sampledColor.rgb * PushConstantsBank::getFloat3(SG_PUSH_MAT_BASE_COLOR);
+  mat.metallic = PushConstantsBank::getFloat(SG_PUSH_MAT_METALLIC);
+  mat.subsurface = PushConstantsBank::getFloat(SG_PUSH_MAT_SUBSURFACE);
+  mat.specular = PushConstantsBank::getFloat(SG_PUSH_MAT_SPECULAR);
+  mat.roughness = PushConstantsBank::getFloat(SG_PUSH_MAT_ROUGHNESS);
+  mat.specularTint = PushConstantsBank::getFloat(SG_PUSH_MAT_SPECULAR_TINT);
+  mat.anisotropic = PushConstantsBank::getFloat(SG_PUSH_MAT_ANISOTROPIC);
+  mat.sheen = PushConstantsBank::getFloat(SG_PUSH_MAT_SHEEN);
+  mat.sheenTint = PushConstantsBank::getFloat(SG_PUSH_MAT_SHEEN_TINT);
+  mat.clearcoat = coat.x;
+  mat.clearcoatGloss = coat.y;
+
+  float alpha = sampledColor.a;
+
+  // Direct light from the sun (shadowed)
+  float3 f = disneyBRDF(L, V, N, X, Y, mat);
+  float3 direct = f * sunIntensity * saturate(NdotL) * visibility;
+
+  // Ambient: hemisphere sky (never shadowed)
+  // Diffuse part: sky color in the normal's direction
+  float3 skyDiffuse = lerp(kAmbientDown, kAmbientUp, N.z * 0.5 + 0.5);
+  float3 ambientDiffuse = skyDiffuse * mat.baseColor * (1.0 - mat.metallic);
+
+  // Specular part: sky color in the reflection direction (toy IBL, keeps metals from going black)
+  float3 R = reflect(-V, N);
+  float3 skySpecular = lerp(kAmbientDown, kAmbientUp, R.z * 0.5 + 0.5);
+  float3 specColor = lerp(float3(0.04, 0.04, 0.04), mat.baseColor, mat.metallic);
+  float3 ambientSpecular = skySpecular * specColor;
+
+  // Environment light arrives from every direction, so the grazing (Fresnel) terms use the
+  // view angle instead of LdotH. Without these, sheen and clearcoat vanish under a front light.
+  float FV = schlickWeight(saturate(dot(N, V)));
+  float3 Ctint = (luminance(mat.baseColor) > 0.0) ? mat.baseColor / luminance(mat.baseColor) : kOne;
+
+  // Sheen part: soft rim on the diffuse (cloth). Metals have no diffuse, so no sheen.
+  float3 Csheen = lerp(kOne, Ctint, mat.sheenTint);
+  float3 ambientSheen = skyDiffuse * mat.sheen * Csheen * FV * (1.0 - mat.metallic);
+
+  // Clearcoat part: colorless IOR 1.5 layer reflecting the sky, same 0.25 scale as the BRDF.
+  float coatFresnel = lerp(0.04, 1.0, FV);
+  float3 ambientCoat = skySpecular * 0.25 * mat.clearcoat * coatFresnel;
+
+  float3 ambient = ambientDiffuse + ambientSpecular + ambientSheen + ambientCoat;
+
+  // Combine, tonemap (Reinhard), output linear (swapchain encodes sRGB)
+  float3 color = direct + ambient;
+  color = color / (1.0 + color);
+
+  return float4(color, alpha);
 }
