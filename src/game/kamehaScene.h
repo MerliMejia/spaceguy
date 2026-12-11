@@ -11,8 +11,10 @@
 #include "systems/resourceManagementSystem.h"
 #include "utils/generators.h"
 #include "utils/math.h"
+#include "utils/time.h"
 #include "utils/types.h"
 #include "utils/v2/animations.h"
+#include "utils/v2/materials.h"
 #include <cstdint>
 #include <stdexcept>
 
@@ -46,6 +48,7 @@ inline glm::mat4 kamehaBallMatrix = glm::mat4(1.0f);
 inline float kamehaPalmDistance = 0.08f;
 inline glm::vec3 kamehaBallOffset = glm::vec3(0.0f);
 inline float kamehaBallScale = 0.2f;
+inline float kamehaBallVisibleDelay = 0.0f;
 
 inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
   const BonePose &pose = animation.localPose[boneIndex];
@@ -144,6 +147,20 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     transitionToAnimation(animation, renderable, Animations::Guy::kameha_start);
     pe.visible = true;
     pe.time = 0;
+    kamehaBallScale = 0.2f;
+
+    auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
+    kamehaBallRenderable.visible = false;
+  };
+
+  startKameha.onUpdate = [&]() {
+    kamehaBallScale += 0.1f * timeState.deltaTime;
+    kamehaBallVisibleDelay += timeState.deltaTime;
+
+    if (kamehaBallVisibleDelay >= 0.5f) {
+      auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
+      kamehaBallRenderable.visible = true;
+    }
   };
 
   toShootKameha.conditions = [&]() {
@@ -166,6 +183,12 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   kamehaBallGameObject =
       createBasicGameObject(kamehaBallModel, kamehaBallMesh, kamehaBallTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
+
+  auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
+  kamehaBallRenderable.visible = false;
+
+  kamehaBallRenderable.material = Renderer::Materials::Metals::Titanium;
+  kamehaBallRenderable.material.baseColor = glm::vec3{0.0f, 0.0f, 0.8f};
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
