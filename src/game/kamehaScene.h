@@ -1,14 +1,21 @@
 #pragma once
 
+#include "engine/blender/v2/importer.h"
 #include "engine/renderer/images/vTexture.h"
+#include "engine/renderer/shaders/shaders.h"
 #include "engine/renderer/vRenderer.h"
 #include "gameplay/configs.h"
+#include "glm/fwd.hpp"
 #include "systems/animationSystem.h"
 #include "systems/finiteStateMachine.h"
 #include "systems/resourceManagementSystem.h"
 #include "utils/generators.h"
+#include "utils/math.h"
 #include "utils/types.h"
 #include "utils/v2/animations.h"
+#include <cstdint>
+#include <stdexcept>
+
 namespace Game {
 
 inline Renderer::Types::Mesh particleMesh;
@@ -18,7 +25,9 @@ inline Renderer::Types::AnimatedMesh guyMesh;
 inline Renderer::Images::VTexture *guyDiffuse;
 inline BasicGameObject guyGameObject;
 
-// Testing...
+inline Renderer::Types::Mesh kamehaBallMesh;
+inline BasicGameObject kamehaBallGameObject;
+
 inline int dustParticleEmitter = -1;
 
 inline FSM::State startKameha{};
@@ -30,8 +39,67 @@ inline FSM::Machine kamehaMachine{};
 
 inline bool isKeyPressed = false;
 
+inline size_t hand_lIndex = SIZE_MAX;
+inline size_t hand_rIndex = SIZE_MAX;
+inline glm::mat4 kamehaBallMatrix = glm::mat4(1.0f);
+
+inline float kamehaPalmDistance = 0.08f;
+inline glm::vec3 kamehaBallOffset = glm::vec3(0.0f);
+inline float kamehaBallScale = 0.2f;
+
+inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
+  const BonePose &pose = animation.localPose[boneIndex];
+  glm::mat4 boneModel = transformToModel(pose.location, pose.rotation, pose.scale);
+
+  int parent = guyMesh.boneParents[boneIndex];
+
+  while (parent >= 0) {
+    const BonePose &parentPose = animation.localPose[parent];
+    boneModel = transformToModel(parentPose.location, parentPose.rotation, parentPose.scale) * boneModel;
+    parent = guyMesh.boneParents[parent];
+  }
+
+  return boneModel;
+}
+
+inline void trackHandBoneTransform() {
+  const AnimationComponent &animation = getAnimation(guyGameObject.entity);
+  const size_t poseCount = animation.localPose.size();
+
+  if (hand_lIndex >= poseCount || hand_rIndex >= poseCount) {
+    return;
+  }
+
+  const glm::mat4 leftHand = computeBoneModelMatrix(animation, hand_lIndex);
+  const glm::mat4 rightHand = computeBoneModelMatrix(animation, hand_rIndex);
+
+  const glm::vec4 palmPointInBone(0.0f, kamehaPalmDistance, 0.0f, 1.0f);
+
+  const glm::vec3 leftPalm = glm::vec3(leftHand * palmPointInBone);
+  const glm::vec3 rightPalm = glm::vec3(rightHand * palmPointInBone);
+
+  const glm::vec3 midpoint = glm::mix(leftPalm, rightPalm, 0.5f) + kamehaBallOffset;
+
+  glm::mat4 ballInGuySpace = glm::translate(glm::mat4(1.0f), midpoint);
+  ballInGuySpace = glm::scale(ballInGuySpace, glm::vec3(kamehaBallScale));
+
+  kamehaBallMatrix = getTransform(guyGameObject.entity).model * ballInGuySpace;
+}
+
 inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
   Blender::V2::BlenderModel guyModel = loadAnimatedModel("assets/guy_v2.3d");
+
+  for (size_t i = 0; i < guyModel.bones.size(); i++) {
+    if (guyModel.bones[i].name == "hand_l") {
+      hand_lIndex = i;
+    } else if (guyModel.bones[i].name == "hand_r") {
+      hand_rIndex = i;
+    }
+  }
+
+  if (hand_lIndex == SIZE_MAX || hand_rIndex == SIZE_MAX) {
+    throw std::runtime_error("guy_v2.3d: hand_l or hand_r bone not found");
+  }
 
   guyDiffuse = renderer.renderGraph.vTextureManager.createTexture(guyModel.texturePath.string(), renderer.vDevice, renderer.renderGraph.commandPool,
                                                                   renderer.vDevice.graphicsQueue);
@@ -40,11 +108,6 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   guyTransform.position = glm::vec3{0.0f, 0.0f, 3.0f};
   guyTransform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
   guyTransform.scale = glm::vec3(1.0f);
-
-  Transform guy2Transform;
-  guy2Transform.position = glm::vec3{5.0f, 5.0f, 3.0f};
-  guy2Transform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-  guy2Transform.scale = glm::vec3(1.0f);
 
   guyGameObject =
       createAnimatedGameObject(guyModel, guyMesh, guyTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, guyDiffuse->index);
@@ -96,6 +159,13 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   endKameha.conditions = [&]() { return hasTransitionAnimationEnded(guyGameObject.entity); };
 
   shootKameha.transitions.push_back(endKameha);
+
+  Blender::V2::BlenderModel kamehaBallModel = Blender::V2::loadModel("assets/Sphere_v2.3d");
+
+  Transform kamehaBallTransform = modelToTransform(kamehaBallMatrix);
+
+  kamehaBallGameObject =
+      createBasicGameObject(kamehaBallModel, kamehaBallMesh, kamehaBallTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
@@ -123,5 +193,12 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
 
     kamehaMachine.run();
   }
+
+  trackHandBoneTransform();
+
+  TransformComponent &kamehaBallTc = getTransform(kamehaBallGameObject.entity);
+  kamehaBallTc.model = kamehaBallMatrix;
+
+  Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, kamehaBallTc.modelIndex, kamehaBallTc.model);
 }
 } // namespace Game

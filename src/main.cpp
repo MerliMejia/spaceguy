@@ -35,11 +35,12 @@ int main() {
       auto &uniformsBank = renderer.renderGraph.context.globalUniformBufferData.data;
       auto &pushConstantsBank = renderer.renderGraph.context.pushConstantBank;
 
-      Game::update(renderer, uniformsBank);
       world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
       updateParticlesSystem(renderer.renderGraph);
       updateAnimations(renderer.renderGraph.context.bonePaletteData);
+
+      Game::update(renderer, uniformsBank);
 
       renderer.vDevice.device.waitIdle();
       processDestroyQueue();
