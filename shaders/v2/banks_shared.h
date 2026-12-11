@@ -40,8 +40,8 @@
 
 // Push-constant bank
 #define SG_PUSH_FLOAT_COUNT 8
-#define SG_PUSH_VEC2_COUNT 4
-#define SG_PUSH_VEC4_COUNT 1
+#define SG_PUSH_VEC2_COUNT 2
+#define SG_PUSH_VEC4_COUNT 2
 #define SG_PUSH_INT_COUNT 12
 
 #define SG_PUSH_FLOAT_SLOTS ((SG_PUSH_FLOAT_COUNT + 3) / 4)
@@ -80,17 +80,24 @@
 #define SG_PUSH_MAT_ANISOTROPIC 5
 #define SG_PUSH_MAT_SHEEN 6
 #define SG_PUSH_MAT_SHEEN_TINT 7
-// VEC2: x = clearcoat, y = clearcoatGloss
-#define SG_PUSH_MAT_CLEARCOAT 0
-// VEC4: rgb = linear base color factor, a = opacity
-#define SG_PUSH_MAT_BASE_COLOR 0
-// Particle stuff
+// Particle stuff (compute pass only)
 #define SG_PUSH_EMITTER_MIN_SCALE 1
 #define SG_PUSH_EMITTER_MAX_SCALE 2
 #define SG_PUSH_EMITTER_MIN_OPACITY 3
 #define SG_PUSH_EMITTER_MAX_OPACITY 4
 #define SG_PUSH_EMITTER_FADE_IN 5
 #define SG_PUSH_EMITTER_FADE_OUT 6
+// VEC2
+// Material stuff
+// x = clearcoat, y = clearcoatGloss
+#define SG_PUSH_MAT_CLEARCOAT 0
+// VEC4
+// Material stuff
+// rgb = linear base color factor, a = opacity
+#define SG_PUSH_MAT_BASE_COLOR 0
+// Particle stuff (particle draw pass only)
+#define SG_PUSH_EMITTER_COLOR_FROM 0
+#define SG_PUSH_EMITTER_COLOR_TO 1
 
 // Animation stuff
 #define SG_BONE_PALETTE_MAT4_COUNT 256

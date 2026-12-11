@@ -133,6 +133,8 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   particleEmitter.textureIndex = particleTexture->index;
   Gameplay::Configs::setDustParticleEmitter(particleEmitter);
   particleEmitter.visible = false;
+  particleEmitter.particleOverTime.colorFrom = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
+  particleEmitter.particleOverTime.colorTo = glm::vec4{0.0f, 1.0f, 1.0f, 1.0f};
 
   TransformComponent &peTc = addTransform(dustParticleEmitter);
   peTc.model = transformToModel(dustParticleTransform.position, dustParticleTransform.rotation, dustParticleTransform.scale);

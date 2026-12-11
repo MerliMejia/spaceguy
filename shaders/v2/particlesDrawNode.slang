@@ -13,6 +13,7 @@ struct VSOutput {
   float4 pos : SV_Position;
   float2 uv;
   float opacity;
+  float t;
 };
 
 // Rotates a vertex given in the mesh's local space so that the mesh's
@@ -72,6 +73,7 @@ VSOutput vertMain(VSInput input) {
   out.pos = mul(proj, mul(view, world));
   out.uv = input.uv;
   out.opacity = currentParticle.opacity;
+  out.t = currentParticle.t;
 
   return out;
 }
@@ -88,12 +90,16 @@ float4 fragMain(VSOutput input) {
   // }
 
   int diffTexIndex = PushConstantsBank::getInt(SG_PUSH_DIFF_TEX_INDEX);
+  float4 colorFrom = PushConstantsBank::getFloat4(SG_PUSH_EMITTER_COLOR_FROM);
+  float4 colorTo = PushConstantsBank::getFloat4(SG_PUSH_EMITTER_COLOR_TO);
+
   Texture2D<float4> diffuseTexture = textures[diffTexIndex];
   float2 sampledUv = float2(input.uv.x, 1.0f - input.uv.y);
   float4 sampledColor = diffuseTexture.Sample(textureSampler, sampledUv);
+  float4 tintColor = lerp(colorFrom, colorTo, input.t);
 
   if (sampledColor.a < 0.9f || input.opacity < 0.01f)
     discard; // no color AND no depth for this pixel
 
-  return float4(sampledColor.xyz, input.opacity);
+  return float4(sampledColor.xyz * tintColor.rgb, input.opacity);
 }

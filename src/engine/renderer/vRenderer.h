@@ -166,6 +166,8 @@ struct VRenderer {
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_MODEL_INDEX, tc.modelIndex);
                 Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_PARTICLE_EMITTER_INDEX, emitter.range.from);
+                Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_EMITTER_COLOR_FROM, emitter.particleOverTime.colorFrom);
+                Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_EMITTER_COLOR_TO, emitter.particleOverTime.colorTo);
 
                 Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_DIFF_TEX_INDEX,
                                                               emitter.textureIndex != -1 ? emitter.textureIndex : SG_MAX_TEXTURES - 1);

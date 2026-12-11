@@ -162,6 +162,8 @@ struct ParticleOverTime {
   float fadeIn = 0.2f;
   float fadeOut = 0.2f;
   float maxAge = 1.0f;
+  glm::vec4 colorFrom = glm::vec4(1.0f);
+  glm::vec4 colorTo = glm::vec4(1.0f);
 };
 
 struct ParticleEmitterComponent {
