@@ -79,6 +79,20 @@ static void updateEmitter(ParticleEmitterComponent &emitter, Renderer::RenderGra
       particle.dir = glm::normalize(glm::vec3(0.0f, 0.0f, 1.0f));
       particle.speed = randomFloatBetween(0.4f, 1.0f);
     }
+  } else if (emitter.shape == ParticleEmitterShape::Sphere) {
+    std::vector<glm::vec3> points = generatePointsOnSphere(emitter.maxParticles(), 2.0f, glm::vec3(0.0f));
+    size_t currentPointIndex = 0;
+
+    for (size_t i = first; i < last; i++) {
+      Renderer::Types::Particle &particle = spawnParticle(i);
+      glm::vec3 currentPoint = points[currentPointIndex];
+
+      particle.position = currentPoint;
+      particle.dir = glm::normalize(glm::vec3(0.0f) - currentPoint);
+      particle.speed = randomFloatBetween(0.4f, 1.0f);
+
+      currentPointIndex++;
+    }
   }
 
   // Only upload what was actually written.

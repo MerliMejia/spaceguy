@@ -50,6 +50,9 @@ inline glm::vec3 kamehaBallOffset = glm::vec3(0.0f);
 inline float kamehaBallScale = 0.2f;
 inline float kamehaBallVisibleDelay = 0.0f;
 
+inline int ballFormingParticleEntity = -1;
+inline Renderer::Types::Mesh ballFormingMesh;
+
 inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
   const BonePose &pose = animation.localPose[boneIndex];
   glm::mat4 boneModel = transformToModel(pose.location, pose.rotation, pose.scale);
@@ -133,8 +136,8 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   particleEmitter.textureIndex = particleTexture->index;
   Gameplay::Configs::setDustParticleEmitter(particleEmitter);
   particleEmitter.visible = false;
-  particleEmitter.particleOverTime.colorFrom = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
-  particleEmitter.particleOverTime.colorTo = glm::vec4{0.0f, 1.0f, 1.0f, 1.0f};
+  particleEmitter.particleOverTime.colorFrom = glm::vec4{0.5f, 0.0f, 1.0f, 1.0f};
+  particleEmitter.particleOverTime.colorTo = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
 
   TransformComponent &peTc = addTransform(dustParticleEmitter);
   peTc.model = transformToModel(dustParticleTransform.position, dustParticleTransform.rotation, dustParticleTransform.scale);
@@ -155,6 +158,10 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
     kamehaBallRenderable.material.baseColor.w = 0.0f;
     kamehaBallRenderable.visible = false;
+
+    auto &ballFormingPe = getParticleEmitterComponent(ballFormingParticleEntity);
+    ballFormingPe.visible = true;
+    ballFormingPe.time = 0.0f;
   };
 
   startKameha.onUpdate = [&]() {
@@ -162,18 +169,20 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     kamehaBallVisibleDelay += timeState.deltaTime;
 
     if (kamehaBallVisibleDelay >= 0.2f) {
-      constexpr float kFadeInPerSecond = 2.0f;
+      constexpr float kFadeInPerSecond = 1.0f;
 
       auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
       float &alpha = kamehaBallRenderable.material.baseColor.w;
 
       alpha += kFadeInPerSecond * timeState.deltaTime;
 
-      if (alpha >= 0.3) {
+      if (alpha >= 0.05) {
         kamehaBallRenderable.visible = true;
       }
 
       if (alpha > 1.0f) {
+        auto &ballFormingPe = getParticleEmitterComponent(ballFormingParticleEntity);
+        ballFormingPe.loop = false;
         alpha = 1.0f;
       }
     }
@@ -181,7 +190,8 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   toShootKameha.conditions = [&]() {
     auto &pe = getParticleEmitterComponent(dustParticleEmitter);
-    return (hasTransitionAnimationEnded(guyGameObject.entity) && pe.visible == false);
+    auto &ballFormingPe = getParticleEmitterComponent(ballFormingParticleEntity);
+    return (hasTransitionAnimationEnded(guyGameObject.entity) && pe.visible == false && ballFormingPe.visible == false);
   };
   toShootKameha.to = &shootKameha;
 
@@ -202,8 +212,32 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
   kamehaBallRenderable.material = Renderer::Materials::Metals::Titanium;
-  kamehaBallRenderable.material.baseColor = glm::vec4{0.0f, 0.0f, 0.8f, 0.0f};
+  kamehaBallRenderable.material.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 0.0f};
   kamehaBallRenderable.visible = false;
+
+  ballFormingParticleEntity = createEntity();
+
+  TransformComponent &ballFormingTransformComponent = addTransform(ballFormingParticleEntity);
+  ballFormingTransformComponent.model = kamehaBallMatrix;
+
+  ParticleEmitterComponent &ballFormingParticleEmitter = addParticleEmitterComponent(ballFormingParticleEntity);
+  ballFormingParticleEmitter.shape = ParticleEmitterShape::Sphere;
+  ballFormingParticleEmitter.visible = false;
+  ballFormingParticleEmitter.loop = true;
+  ballFormingParticleEmitter.duration = 2.0f;
+  ballFormingParticleEmitter.burst = ParticleBurst{
+      .rate = 0.2f,
+      .count = 2,
+  };
+  ballFormingParticleEmitter.particleOverTime.maxAge = 2.0f;
+  ballFormingParticleEmitter.particleOverTime.maxScale = 0.2f;
+  ballFormingParticleEmitter.particleOverTime.minScale = 0.01f;
+  ballFormingParticleEmitter.clip = true;
+  ballFormingParticleEmitter.particleOverTime.colorFrom = glm::vec4{0.5f, 0.0f, 1.0f, 1.0f};
+  ballFormingParticleEmitter.particleOverTime.colorTo = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
+
+  ballFormingMesh = Renderer::Generators::quad(renderer.renderGraph.commandPool, renderer.vDevice);
+  ballFormingParticleEmitter.particleMesh = &ballFormingMesh;
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
@@ -238,5 +272,15 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
   kamehaBallTc.model = kamehaBallMatrix;
 
   Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, kamehaBallTc.modelIndex, kamehaBallTc.model);
+
+  TransformComponent &ballFormingTransformComponent = getTransform(ballFormingParticleEntity);
+  Transform kamehaBallT = modelToTransform(kamehaBallMatrix);
+  Transform ballFormingT{};
+  ballFormingT.position = kamehaBallT.position;
+  ballFormingT.rotation = kamehaBallT.rotation;
+  ballFormingT.scale = glm::vec3(1.0f);
+  ballFormingTransformComponent.model = transformToModel(ballFormingT.position, ballFormingT.rotation, ballFormingT.scale);
+
+  Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, ballFormingTransformComponent.modelIndex, ballFormingTransformComponent.model);
 }
 } // namespace Game

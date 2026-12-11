@@ -191,6 +191,7 @@ struct ParticleEmitterComponent {
   bool loop = false;
   uint32_t textureIndex = -1;
   ParticleOverTime particleOverTime{};
+  bool clip = false;
 };
 
 struct Resources {

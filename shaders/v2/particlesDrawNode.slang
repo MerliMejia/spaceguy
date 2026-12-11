@@ -14,6 +14,7 @@ struct VSOutput {
   float2 uv;
   float opacity;
   float t;
+  int clip;
 };
 
 // Rotates a vertex given in the mesh's local space so that the mesh's
@@ -47,12 +48,13 @@ float3 faceTarget(float3 localVertex, float3 particlePosition, float3 target) {
 [shader("vertex")]
 VSOutput vertMain(VSInput input) {
   uint modelIndex = PushConstantsBank::getInt(SG_PUSH_MODEL_INDEX);
-  int particleEmitterIndex = PushConstantsBank::getInt(SG_PUSH_PARTICLE_EMITTER_INDEX);
+  int particleFromIndex = PushConstantsBank::getInt(SG_PUSH_PARTICLE_EMITTER_RANGE_FROM_INDEX);
+  int clip = PushConstantsBank::getInt(SG_PUSH_PARTICLE_EMITTER_CLIP);
 
   float4x4 model = UniformBank::getFloat4x4(modelIndex);
   float4x4 view = UniformBank::getFloat4x4(SG_VIEW_INDEX);
   float4x4 proj = UniformBank::getFloat4x4(SG_PROJ_INDEX);
-  Particle currentParticle = particles[particleEmitterIndex + input.instanceId];
+  Particle currentParticle = particles[particleFromIndex + input.instanceId];
 
   // In emitter-local space the emitter's origin is simply (0, 0, 0).
   float3 emitterOrigin = float3(0, 0, 0);
@@ -69,11 +71,19 @@ VSOutput vertMain(VSInput input) {
   // Emitter-local -> world -> view -> clip.
   float4 world = mul(model, float4(emitterLocal, 1.0f));
 
+  float3 cameraRight = view[0].xyz;
+  float3 cameraUp = view[1].xyz;
+
+  float2 offset = input.inPosition.xy * currentParticle.scale;
+  float4 particleWorld = mul(model, float4(currentParticle.position, 1.0f));
+  float3 cornerWorld = particleWorld.xyz + cameraRight * offset.x + cameraUp * offset.y;
+
   VSOutput out;
-  out.pos = mul(proj, mul(view, world));
+  out.pos = clip == 1 ? mul(proj, mul(view, float4(cornerWorld, 1.0))) : mul(proj, mul(view, world));
   out.uv = input.uv;
   out.opacity = currentParticle.opacity;
   out.t = currentParticle.t;
+  out.clip = clip;
 
   return out;
 }
@@ -81,13 +91,15 @@ VSOutput vertMain(VSInput input) {
 [shader("fragment")]
 float4 fragMain(VSOutput input) {
 
-  // uv runs 0..1 across the quad, so (0.5, 0.5) is the center and
-  // 0.5 is the radius of the largest circle that fits inside it.
-  // float distanceFromCenter = distance(input.uv, float2(0.5f, 0.5f));
+  if (input.clip == 1) {
+    // uv runs 0..1 across the quad, so (0.5, 0.5) is the center and
+    // 0.5 is the radius of the largest circle that fits inside it.
+    float distanceFromCenter = distance(input.uv, float2(0.5f, 0.5f));
 
-  // if (distanceFromCenter > 0.5f) {
-  //   discard;
-  // }
+    if (distanceFromCenter > 0.5f) {
+      discard;
+    }
+  }
 
   int diffTexIndex = PushConstantsBank::getInt(SG_PUSH_DIFF_TEX_INDEX);
   float4 colorFrom = PushConstantsBank::getFloat4(SG_PUSH_EMITTER_COLOR_FROM);

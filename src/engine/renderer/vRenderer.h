@@ -165,7 +165,8 @@ struct VRenderer {
                 Transform t = modelToTransform(tc.model);
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_MODEL_INDEX, tc.modelIndex);
-                Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_PARTICLE_EMITTER_INDEX, emitter.range.from);
+                Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_PARTICLE_EMITTER_CLIP, emitter.clip ? 1 : 0);
+                Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_PARTICLE_EMITTER_RANGE_FROM_INDEX, emitter.range.from);
                 Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_EMITTER_COLOR_FROM, emitter.particleOverTime.colorFrom);
                 Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_EMITTER_COLOR_TO, emitter.particleOverTime.colorTo);
 

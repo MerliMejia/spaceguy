@@ -145,4 +145,4 @@ struct TransformAnimatedMesh {
   std::vector<TransformAnimationKeyPoseGPU> keyPoses;
 };
 
-enum class ParticleEmitterShape { Cone, Linear };
+enum class ParticleEmitterShape { Cone, Linear, Sphere };
