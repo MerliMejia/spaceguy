@@ -13,8 +13,7 @@ float2 getFloat2(uint index) {
   uint slot = SG_UNIFORM_VEC2_FROM + index / 2;
   uint pair = index % 2;
 
-  return pair == 0 ? globalUniforms.data[slot].xy
-                   : globalUniforms.data[slot].zw;
+  return pair == 0 ? globalUniforms.data[slot].xy : globalUniforms.data[slot].zw;
 }
 
 float3 getFloat3(uint index) {
@@ -30,9 +29,7 @@ float4 getFloat4(uint index) {
 float4x4 getFloat4x4(uint index) {
   uint start = SG_UNIFORM_MAT4_FROM + index * 4;
 
-  return float4x4(
-      globalUniforms.data[start + 0], globalUniforms.data[start + 1],
-      globalUniforms.data[start + 2], globalUniforms.data[start + 3]);
+  return float4x4(globalUniforms.data[start + 0], globalUniforms.data[start + 1], globalUniforms.data[start + 2], globalUniforms.data[start + 3]);
 }
 };
 
@@ -48,8 +45,7 @@ float2 getFloat2(uint index) {
   uint slot = SG_PUSH_VEC2_FROM + index / 2;
   uint pair = index % 2;
 
-  return pair == 0 ? pushConstants.floatData[slot].xy
-                   : pushConstants.floatData[slot].zw;
+  return pair == 0 ? pushConstants.floatData[slot].xy : pushConstants.floatData[slot].zw;
 }
 
 float4 getFloat4(uint index) {
@@ -72,15 +68,12 @@ namespace BonePaletteBank {
 float4x4 getFloat4x4(uint index) {
   uint start = index * 4;
 
-  return float4x4(bonePalette[start + 0], bonePalette[start + 1],
-                  bonePalette[start + 2], bonePalette[start + 3]);
+  return float4x4(bonePalette[start + 0], bonePalette[start + 1], bonePalette[start + 2], bonePalette[start + 3]);
 }
 
 // Linear blend skinning: weighted sum of up to four skin matrices.
 float4x4 getSkinMatrix(uint baseIndex, uint4 joints, float4 weights) {
-  return getFloat4x4(baseIndex + joints.x) * weights.x +
-         getFloat4x4(baseIndex + joints.y) * weights.y +
-         getFloat4x4(baseIndex + joints.z) * weights.z +
+  return getFloat4x4(baseIndex + joints.x) * weights.x + getFloat4x4(baseIndex + joints.y) * weights.y + getFloat4x4(baseIndex + joints.z) * weights.z +
          getFloat4x4(baseIndex + joints.w) * weights.w;
 }
 };
