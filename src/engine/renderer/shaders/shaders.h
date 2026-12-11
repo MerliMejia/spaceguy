@@ -143,17 +143,14 @@ inline glm::vec2 getFloat2(const PushConstantData &bank, uint32_t index) {
   };
 }
 
-inline void setFloat3(PushConstantData &bank, uint32_t index, const glm::vec3 &value) {
-  const uint32_t slot = SG_PUSH_VEC3_FROM + index;
-
-  bank.floatData[slot].x = value.x;
-  bank.floatData[slot].y = value.y;
-  bank.floatData[slot].z = value.z;
+inline void setFloat4(PushConstantData &bank, uint32_t index, const glm::vec4 &value) {
+  const uint32_t slot = SG_PUSH_VEC4_FROM + index;
+  bank.floatData[slot] = value;
 }
 
-inline glm::vec3 getFloat3(const PushConstantData &bank, uint32_t index) {
-  const uint32_t slot = SG_PUSH_VEC3_FROM + index;
-  return glm::vec3{bank.floatData[slot]};
+inline glm::vec4 getFloat4(const PushConstantData &bank, uint32_t index) {
+  const uint32_t slot = SG_PUSH_VEC4_FROM + index;
+  return bank.floatData[slot];
 }
 
 inline void setUInt(PushConstantData &bank, uint32_t index, uint32_t value) {

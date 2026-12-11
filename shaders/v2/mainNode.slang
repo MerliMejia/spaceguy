@@ -139,7 +139,8 @@ float4 fragMain(VSOutput input) : SV_Target {
   float2 coat = PushConstantsBank::getFloat2(SG_PUSH_MAT_CLEARCOAT);
 
   DisneyMaterial mat;
-  mat.baseColor = sampledColor.rgb * PushConstantsBank::getFloat3(SG_PUSH_MAT_BASE_COLOR);
+  float4 baseColorFactor = PushConstantsBank::getFloat4(SG_PUSH_MAT_BASE_COLOR); // rgb = tint, a = opacity
+  mat.baseColor = float4(sampledColor.rgb * baseColorFactor.rgb, baseColorFactor.a);
   mat.metallic = PushConstantsBank::getFloat(SG_PUSH_MAT_METALLIC);
   mat.subsurface = PushConstantsBank::getFloat(SG_PUSH_MAT_SUBSURFACE);
   mat.specular = PushConstantsBank::getFloat(SG_PUSH_MAT_SPECULAR);
@@ -151,7 +152,7 @@ float4 fragMain(VSOutput input) : SV_Target {
   mat.clearcoat = coat.x;
   mat.clearcoatGloss = coat.y;
 
-  float alpha = sampledColor.a;
+  float alpha = sampledColor.a * mat.baseColor.w;
 
   // Direct light from the sun (shadowed)
   float3 f = disneyBRDF(L, V, N, X, Y, mat);
@@ -160,18 +161,18 @@ float4 fragMain(VSOutput input) : SV_Target {
   // Ambient: hemisphere sky (never shadowed)
   // Diffuse part: sky color in the normal's direction
   float3 skyDiffuse = lerp(kAmbientDown, kAmbientUp, N.z * 0.5 + 0.5);
-  float3 ambientDiffuse = skyDiffuse * mat.baseColor * (1.0 - mat.metallic);
+  float3 ambientDiffuse = skyDiffuse * mat.baseColor.rgb * (1.0 - mat.metallic);
 
   // Specular part: sky color in the reflection direction (toy IBL, keeps metals from going black)
   float3 R = reflect(-V, N);
   float3 skySpecular = lerp(kAmbientDown, kAmbientUp, R.z * 0.5 + 0.5);
-  float3 specColor = lerp(float3(0.04, 0.04, 0.04), mat.baseColor, mat.metallic);
+  float3 specColor = lerp(float3(0.04, 0.04, 0.04), mat.baseColor.rgb, mat.metallic);
   float3 ambientSpecular = skySpecular * specColor;
 
   // Environment light arrives from every direction, so the grazing (Fresnel) terms use the
   // view angle instead of LdotH. Without these, sheen and clearcoat vanish under a front light.
   float FV = schlickWeight(saturate(dot(N, V)));
-  float3 Ctint = (luminance(mat.baseColor) > 0.0) ? mat.baseColor / luminance(mat.baseColor) : kOne;
+  float3 Ctint = (luminance(mat.baseColor.rgb) > 0.0) ? mat.baseColor.rgb / luminance(mat.baseColor.rgb) : kOne;
 
   // Sheen part: soft rim on the diffuse (cloth). Metals have no diffuse, so no sheen.
   float3 Csheen = lerp(kOne, Ctint, mat.sheenTint);

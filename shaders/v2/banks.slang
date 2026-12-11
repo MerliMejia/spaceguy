@@ -52,9 +52,9 @@ float2 getFloat2(uint index) {
                    : pushConstants.floatData[slot].zw;
 }
 
-float3 getFloat3(uint index) {
-  uint slot = SG_PUSH_VEC3_FROM + index;
-  return pushConstants.floatData[slot].xyz;
+float4 getFloat4(uint index) {
+  uint slot = SG_PUSH_VEC4_FROM + index;
+  return pushConstants.floatData[slot];
 }
 
 uint getUInt(uint index) {
@@ -104,7 +104,7 @@ StructuredBuffer<float4> bonePalette;
 StructuredBuffer<Particle> particles;
 
 struct PushConstantData {
-  // Slots 0–3: floats, float2s, and float3s
+  // Slots 0–3: floats, float2s, and float4s
   float4 floatData[SG_PUSH_INT_FROM];
 
   // Slots 4–7: 16 integer values

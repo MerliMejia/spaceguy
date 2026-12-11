@@ -186,7 +186,7 @@ struct VRenderer {
     namespace PCB = Renderer::Shaders::PushConstantsBank;
     const DisneyMaterial &m = renderable.material;
 
-    PCB::setFloat3(bank, SG_PUSH_MAT_BASE_COLOR, m.baseColor);
+    PCB::setFloat4(bank, SG_PUSH_MAT_BASE_COLOR, m.baseColor);
     PCB::setFloat(bank, SG_PUSH_MAT_METALLIC, m.metallic);
     PCB::setFloat(bank, SG_PUSH_MAT_SUBSURFACE, m.subsurface);
     PCB::setFloat(bank, SG_PUSH_MAT_SPECULAR, m.specular);

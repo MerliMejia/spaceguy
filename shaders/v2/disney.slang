@@ -5,7 +5,7 @@ static const float PI = 3.14159265358979;
 static const float3 kOne = float3(1.0, 1.0, 1.0);
 
 struct DisneyMaterial {
-  float3 baseColor; // LINEAR color
+  float4 baseColor; // LINEAR color
   float metallic;
   float subsurface;
   float specular;
@@ -67,7 +67,7 @@ float3 disneyBRDF(float3 L, float3 V, float3 N, float3 X, float3 Y, DisneyMateri
   float LdotH = dot(L, H);
 
   // Colors
-  float3 Cdlin = m.baseColor;
+  float3 Cdlin = m.baseColor.rgb;
   float Cdlum = luminance(Cdlin);
   float3 Ctint = (Cdlum > 0.0) ? Cdlin / Cdlum : kOne; // hue only
   float3 Cspec0 = lerp(m.specular * 0.08 * lerp(kOne, Ctint, m.specularTint), Cdlin, m.metallic);

@@ -148,8 +148,10 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     pe.visible = true;
     pe.time = 0;
     kamehaBallScale = 0.2f;
+    kamehaBallVisibleDelay = 0.0f;
 
     auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
+    kamehaBallRenderable.material.baseColor.w = 0.0f;
     kamehaBallRenderable.visible = false;
   };
 
@@ -157,9 +159,21 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     kamehaBallScale += 0.1f * timeState.deltaTime;
     kamehaBallVisibleDelay += timeState.deltaTime;
 
-    if (kamehaBallVisibleDelay >= 0.5f) {
+    if (kamehaBallVisibleDelay >= 0.2f) {
+      constexpr float kFadeInPerSecond = 2.0f;
+
       auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
-      kamehaBallRenderable.visible = true;
+      float &alpha = kamehaBallRenderable.material.baseColor.w;
+
+      alpha += kFadeInPerSecond * timeState.deltaTime;
+
+      if (alpha >= 0.3) {
+        kamehaBallRenderable.visible = true;
+      }
+
+      if (alpha > 1.0f) {
+        alpha = 1.0f;
+      }
     }
   };
 
@@ -185,10 +199,9 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
       createBasicGameObject(kamehaBallModel, kamehaBallMesh, kamehaBallTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
 
   auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
-  kamehaBallRenderable.visible = false;
-
   kamehaBallRenderable.material = Renderer::Materials::Metals::Titanium;
-  kamehaBallRenderable.material.baseColor = glm::vec3{0.0f, 0.0f, 0.8f};
+  kamehaBallRenderable.material.baseColor = glm::vec4{0.0f, 0.0f, 0.8f, 0.0f};
+  kamehaBallRenderable.visible = false;
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
