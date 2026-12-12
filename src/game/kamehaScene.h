@@ -5,6 +5,7 @@
 #include "engine/renderer/shaders/shaders.h"
 #include "engine/renderer/vRenderer.h"
 #include "gameplay/configs.h"
+#include "glm/ext/quaternion_trigonometric.hpp"
 #include "glm/fwd.hpp"
 #include "systems/animationSystem.h"
 #include "systems/finiteStateMachine.h"
@@ -36,6 +37,8 @@ inline FSM::State startKameha{};
 inline FSM::Transition toShootKameha{};
 inline FSM::State shootKameha{};
 inline FSM::Transition endKameha{};
+inline FSM::State endShootKameha{};
+inline FSM::Transition endKamehaSequence{};
 
 inline FSM::Machine kamehaMachine{};
 
@@ -52,6 +55,9 @@ inline float kamehaBallVisibleDelay = 0.0f;
 
 inline int ballFormingParticleEntity = -1;
 inline Renderer::Types::Mesh ballFormingMesh;
+
+inline BasicGameObject cylinderGO;
+inline Renderer::Types::Mesh cylinderMesh;
 
 inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
   const BonePose &pose = animation.localPose[boneIndex];
@@ -162,6 +168,9 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     auto &ballFormingPe = getParticleEmitterComponent(ballFormingParticleEntity);
     ballFormingPe.visible = true;
     ballFormingPe.time = 0.0f;
+
+    auto &cylinderRenderable = getRenderable(cylinderGO.entity);
+    cylinderRenderable.visible = false;
   };
 
   startKameha.onUpdate = [&]() {
@@ -200,8 +209,28 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   shootKameha.onEnter = [&]() { transitionToAnimation(animation, renderable, Animations::Guy::kameha_shoot); };
 
   endKameha.conditions = [&]() { return hasTransitionAnimationEnded(guyGameObject.entity); };
+  endKameha.to = &endShootKameha;
 
   shootKameha.transitions.push_back(endKameha);
+
+  endShootKameha.onUpdate = [&]() {
+    if (didActiveAnimationCrossFrame(guyGameObject.entity, Animations::Guy::kameha_shoot, 4.0f)) {
+      auto &ballRenderable = getRenderable(kamehaBallGameObject.entity);
+      ballRenderable.visible = false;
+
+      auto &cylinderRenderable = getRenderable(cylinderGO.entity);
+      cylinderRenderable.visible = true;
+    }
+  };
+
+  endKamehaSequence.conditions = [&]() {
+    auto &ballRenderable = getRenderable(kamehaBallGameObject.entity);
+    auto &cylinderRenderable = getRenderable(cylinderGO.entity);
+
+    return ballRenderable.visible == false && cylinderRenderable.visible == true;
+  };
+
+  endShootKameha.transitions.push_back(endKamehaSequence);
 
   Blender::V2::BlenderModel kamehaBallModel = Blender::V2::loadModel("assets/Sphere_v2.3d");
 
@@ -238,6 +267,14 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   ballFormingMesh = Renderer::Generators::quad(renderer.renderGraph.commandPool, renderer.vDevice);
   ballFormingParticleEmitter.particleMesh = &ballFormingMesh;
+
+  auto cylinderModel = Blender::V2::loadModel("assets/cylinder_v2.3d");
+  cylinderGO = createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
+
+  auto &cylinderRenderable = getRenderable(cylinderGO.entity);
+  cylinderRenderable.material = Renderer::Materials::Metals::Titanium;
+  cylinderRenderable.material.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 1.0f};
+  cylinderRenderable.visible = false;
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
@@ -282,5 +319,22 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
   ballFormingTransformComponent.model = transformToModel(ballFormingT.position, ballFormingT.rotation, ballFormingT.scale);
 
   Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, ballFormingTransformComponent.modelIndex, ballFormingTransformComponent.model);
+
+  TransformComponent &cylinderTC = getTransform(cylinderGO.entity);
+  Transform cylinderT = modelToTransform(cylinderTC.model);
+  cylinderT.position = kamehaBallT.position;
+
+  auto &cylinderRenderable = getRenderable(cylinderGO.entity);
+
+  if (cylinderRenderable.visible == true) {
+    float angle = glm::radians(45.0f * timeState.deltaTime);
+    glm::quat delta = glm::angleAxis(angle, glm::vec3(0.0f, 1.0f, 0.0f));
+
+    cylinderT.rotation = glm::normalize(cylinderT.rotation * delta);
+  }
+
+  cylinderTC.model = transformToModel(cylinderT.position, cylinderT.rotation, cylinderT.scale);
+
+  Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, cylinderTC.modelIndex, cylinderTC.model);
 }
 } // namespace Game

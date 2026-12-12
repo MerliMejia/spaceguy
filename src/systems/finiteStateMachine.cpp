@@ -15,6 +15,9 @@ void Machine::run() {
     for (auto &transition : currentState->transitions) {
       if (transition.conditions()) {
         currentState->hasEntered = false;
+        if (currentState->onExit) {
+          currentState->onExit();
+        }
         currentState = transition.to;
         break;
       }

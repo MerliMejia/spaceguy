@@ -54,6 +54,9 @@ struct AnimationComponent {
   float animationTimeSeconds = 0.0f;
   float animationPlaySpeed = 1.0f;
 
+  float previousAnimationTimeSeconds = 0.0f;
+  uint32_t clipStepCount = 0;
+
   // Skinning
   uint32_t bonePaletteBase = UINT32_MAX;
   std::vector<BonePose> localPose;

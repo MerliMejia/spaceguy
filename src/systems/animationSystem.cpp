@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -34,6 +35,7 @@ static void updateAnimation(int entity) {
   const float durationSeconds = durationFrames / renderable.animatedMeshV2->fps;
 
   animation.animationTimeSeconds += timeState.deltaTime * animation.animationPlaySpeed;
+  animation.clipStepCount++;
 
   if (clip.loop) {
     while (animation.animationTimeSeconds >= durationSeconds) {
@@ -126,6 +128,8 @@ static void updateTransformAnimation(int entity) {
   if (animation.activeAnimation >= renderable.transformAnimatedMesh->animations.size()) {
     animation.activeAnimation = 0;
     animation.animationTimeSeconds = 0.0f;
+    animation.previousAnimationTimeSeconds = 0.0f;
+    animation.clipStepCount = 0;
   }
 
   const AnimationClipGpu &clip = renderable.transformAnimatedMesh->animations[animation.activeAnimation];
@@ -140,6 +144,7 @@ static void updateTransformAnimation(int entity) {
   const float durationSeconds = durationFrames / renderable.transformAnimatedMesh->fps;
 
   animation.animationTimeSeconds += timeState.deltaTime * animation.animationPlaySpeed;
+  animation.clipStepCount++;
 
   if (clip.loop) {
     while (animation.animationTimeSeconds >= durationSeconds) {
@@ -186,6 +191,8 @@ static void updateTransitionAnimation(int entity) {
   if (animation.transition.animationTimeSeconds >= animation.transition.duration) {
     animation.activeAnimation = animation.transition.nextActiveAnimation;
     animation.animationTimeSeconds = 0.0f;
+    animation.previousAnimationTimeSeconds = 0.0f;
+    animation.clipStepCount = 0;
     animation.transition.isTransitioning = false;
   }
 }
@@ -400,6 +407,9 @@ void updateAnimations(Renderer::Shaders::BonePaletteBank::Data &bonePalette) {
   for (AnimationComponent &animation : resources.animations) {
     if (!isEntityAlive(animation.entity))
       continue;
+
+    animation.previousAnimationTimeSeconds = animation.animationTimeSeconds;
+
     if (!animation.transition.isTransitioning) {
       updateAnimation(animation.entity);
     } else {
@@ -491,6 +501,57 @@ bool hasActiveAnimationReachedFrame(int entity, float frame) {
   }
 
   return false;
+}
+
+bool didActiveAnimationCrossFrame(int entity, uint32_t animationIndex, float frame) {
+  const Renderable &renderable = getRenderable(entity);
+  const AnimationComponent &animation = getAnimation(entity);
+
+  const std::vector<AnimationClipGpu> *clips = nullptr;
+  float fps = 0.0f;
+
+  if (renderable.renderKind == ObjectRenderKind::Animated && renderable.animatedMeshV2 != nullptr) {
+    clips = &renderable.animatedMeshV2->animations;
+    fps = renderable.animatedMeshV2->fps;
+  } else if (renderable.renderKind == ObjectRenderKind::TransformAnimated && renderable.transformAnimatedMesh != nullptr) {
+    clips = &renderable.transformAnimatedMesh->animations;
+    fps = renderable.transformAnimatedMesh->fps;
+  }
+
+  if (clips == nullptr || fps <= 0.0f || animation.activeAnimation != animationIndex || animationIndex >= clips->size()) {
+    return false;
+  }
+
+  if (animation.clipStepCount == 0) {
+    return false;
+  }
+
+  const AnimationClipGpu &clip = (*clips)[animationIndex];
+
+  if (frame < static_cast<float>(clip.startFrame) || frame > static_cast<float>(clip.endFrame)) {
+    return false;
+  }
+
+  const float target = (frame - static_cast<float>(clip.startFrame)) / fps;
+  const float current = animation.animationTimeSeconds;
+  const bool forward = animation.animationPlaySpeed >= 0.0f;
+
+  float previous = animation.previousAnimationTimeSeconds;
+  if (animation.clipStepCount == 1) {
+    previous = forward ? std::numeric_limits<float>::lowest() : std::numeric_limits<float>::max();
+  }
+
+  if (forward) {
+    if (clip.loop && current < previous) {
+      return target > previous || target <= current;
+    }
+    return previous < target && target <= current;
+  }
+
+  if (clip.loop && current > previous) {
+    return target < previous || target >= current;
+  }
+  return current <= target && target < previous;
 }
 
 void transitionToAnimation(AnimationComponent &animation, [[maybe_unused]] Renderable &renderable, uint32_t nextAnimation) {

@@ -24,4 +24,5 @@ void updateAnimations(Renderer::Shaders::BonePaletteBank::Data &bonePalette);
 bool hasActiveAnimationEnded(int entity);
 bool hasTransitionAnimationEnded(int entity);
 bool hasActiveAnimationReachedFrame(int entity, float frame);
+bool didActiveAnimationCrossFrame(int entity, uint32_t animationIndex, float frame);
 void transitionToAnimation(AnimationComponent &animation, Renderable &renderable, uint32_t nextAnimation);
