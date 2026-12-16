@@ -51,16 +51,25 @@ inline glm::mat4 kamehaBallMatrix = glm::mat4(1.0f);
 
 inline float kamehaPalmDistance = 0.08f;
 inline glm::vec3 kamehaBallOffset = glm::vec3(0.0f);
-inline float kamehaBallScale = 0.2f;
+inline float kamehaBallScale = 2.0f;
 inline float kamehaBallVisibleDelay = 0.0f;
 
 inline int ballFormingParticleEntity = -1;
 inline Renderer::Types::Mesh ballFormingMesh;
 
 inline BasicGameObject cylinderGO;
+inline BasicGameObject outerCylinderGO;
 inline Renderer::Types::Mesh cylinderMesh;
 inline Renderer::Images::VTexture *cylinderTex = nullptr;
+inline Renderer::Images::VTexture *outerCylinderTex = nullptr;
 inline Renderer::Materials::VMaterial *cylinderMaterial = nullptr;
+inline Renderer::Materials::VMaterial *outerCylinderMaterial = nullptr;
+
+inline constexpr float kInnerConeMouthRadius = 1.0;
+inline constexpr float kOuterConeMouthRadius = 1.0;
+
+inline float kamehaInnerConeRatio = 1.0f;
+inline float kamehaOuterConeRatio = 1.1f;
 
 inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
   const BonePose &pose = animation.localPose[boneIndex];
@@ -175,6 +184,10 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     auto &cylinderRenderable = getRenderable(cylinderGO.entity);
     cylinderRenderable.visible = false;
     cylinderRenderable.uvScroll.time = 0;
+
+    auto &outerCylinderRenderable = getRenderable(outerCylinderGO.entity);
+    outerCylinderRenderable.visible = false;
+    outerCylinderRenderable.uvScroll.time = 0;
   };
 
   startKameha.onUpdate = [&]() {
@@ -219,11 +232,11 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   endShootKameha.onUpdate = [&]() {
     if (didActiveAnimationCrossFrame(guyGameObject.entity, Animations::Guy::kameha_shoot, 4.0f)) {
-      auto &ballRenderable = getRenderable(kamehaBallGameObject.entity);
-      ballRenderable.visible = false;
-
       auto &cylinderRenderable = getRenderable(cylinderGO.entity);
       cylinderRenderable.visible = true;
+
+      auto &outerCylinderRenderable = getRenderable(outerCylinderGO.entity);
+      outerCylinderRenderable.visible = true;
     }
   };
 
@@ -249,6 +262,7 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
   kamehaBallRenderable.materialIndex = kamehaBallMaterial->index;
   kamehaBallRenderable.visible = false;
+  kamehaBallRenderable.unlit = true;
 
   ballFormingParticleEntity = createEntity();
 
@@ -277,20 +291,46 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   auto cylinderModel = Blender::V2::loadModel("assets/cylinder_v2.3d");
   cylinderTex = renderer.renderGraph.vTextureManager.createTexture(cylinderModel.texturePath.string(), renderer.vDevice, renderer.renderGraph.commandPool,
                                                                    renderer.vDevice.graphicsQueue);
+
+  outerCylinderTex = renderer.renderGraph.vTextureManager.createTexture("assets/OUTER_CYLINDER_TEX.png", renderer.vDevice, renderer.renderGraph.commandPool,
+                                                                        renderer.vDevice.graphicsQueue);
+
   cylinderGO =
       createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, cylinderTex->index);
 
+  outerCylinderGO = createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice,
+                                          outerCylinderTex->index);
+
   cylinderMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
-  cylinderMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 1.0f};
+  cylinderMaterial->data.baseColor = glm::vec4{1.0f, 1.0f, 1.0f, 1.0f};
+
+  outerCylinderMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
+  outerCylinderMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
 
   auto &cylinderRenderable = getRenderable(cylinderGO.entity);
   cylinderRenderable.materialIndex = cylinderMaterial->index;
   cylinderRenderable.visible = false;
   cylinderRenderable.alphaTested = true;
+  cylinderRenderable.unlit = true;
 
   cylinderRenderable.uvScroll.enabled = true;
   cylinderRenderable.uvScroll.dir = glm::vec2(0.0f, -1.0f);
-  cylinderRenderable.uvScroll.speed = 1.0f;
+  cylinderRenderable.uvScroll.speed = 3.0f;
+
+  auto &outerCylinderRenderable = getRenderable(outerCylinderGO.entity);
+  outerCylinderRenderable.materialIndex = outerCylinderMaterial->index;
+  outerCylinderRenderable.visible = false;
+  outerCylinderRenderable.alphaTested = true;
+  outerCylinderRenderable.unlit = true;
+
+  outerCylinderRenderable.uvScroll.enabled = true;
+  outerCylinderRenderable.uvScroll.dir = glm::vec2(0.0f, -1.0f);
+  outerCylinderRenderable.uvScroll.speed = 1.0f;
+
+  auto &outerCylinderTC = getTransform(outerCylinderGO.entity);
+  Transform outerCylinderT = modelToTransform(outerCylinderTC.model);
+  outerCylinderT.scale = glm::vec3(1.5f);
+  outerCylinderTC.model = transformToModel(outerCylinderT.position, outerCylinderT.rotation, outerCylinderT.scale);
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
@@ -336,11 +376,25 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
 
   Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, ballFormingTransformComponent.modelIndex, ballFormingTransformComponent.model);
 
+  const float ballRadius = kamehaBallT.scale.x;
+
+  auto coneScale = [&](float mouthRadius, float ratio) {
+    const float radial = (ballRadius * ratio) / mouthRadius;
+    return glm::vec3(radial);
+  };
+
   TransformComponent &cylinderTC = getTransform(cylinderGO.entity);
   Transform cylinderT = modelToTransform(cylinderTC.model);
   cylinderT.position = kamehaBallT.position;
+  cylinderT.scale = coneScale(kInnerConeMouthRadius, kamehaInnerConeRatio);
+
+  TransformComponent &outerCylinderTC = getTransform(outerCylinderGO.entity);
+  Transform outerCylinderT = modelToTransform(outerCylinderTC.model);
+  outerCylinderT.position = kamehaBallT.position;
+  outerCylinderT.scale = coneScale(kOuterConeMouthRadius, kamehaOuterConeRatio);
 
   auto &cylinderRenderable = getRenderable(cylinderGO.entity);
+  auto &outerCylinderRenderable = getRenderable(outerCylinderGO.entity);
 
   if (cylinderRenderable.visible == true) {
     float angle = glm::radians(45.0f * timeState.deltaTime);
@@ -349,10 +403,21 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
     cylinderT.rotation = glm::normalize(cylinderT.rotation * delta);
   }
 
+  if (outerCylinderRenderable.visible == true) {
+    float angle = glm::radians(30.0f * timeState.deltaTime);
+    glm::quat delta = glm::angleAxis(angle, glm::vec3(0.0f, 1.0f, 0.0f));
+
+    outerCylinderT.rotation = glm::normalize(outerCylinderT.rotation * delta);
+  }
+
   cylinderTC.model = transformToModel(cylinderT.position, cylinderT.rotation, cylinderT.scale);
 
+  outerCylinderTC.model = transformToModel(outerCylinderT.position, outerCylinderT.rotation, outerCylinderT.scale);
+
   Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, cylinderTC.modelIndex, cylinderTC.model);
+  Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, outerCylinderTC.modelIndex, outerCylinderTC.model);
 
   cylinderRenderable.uvScroll.time += timeState.deltaTime;
+  outerCylinderRenderable.uvScroll.time += timeState.deltaTime;
 }
 } // namespace Game

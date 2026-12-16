@@ -97,6 +97,8 @@ struct VRenderer {
                   scrollData = glm::vec4(0.0f);
                 }
 
+                Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_UNLIT, renderable.unlit ? 1 : 0);
+
                 Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_UV_SCROLL, scrollData);
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_MODEL_INDEX, tc.modelIndex);
@@ -131,6 +133,8 @@ struct VRenderer {
                 } else {
                   scrollData = glm::vec4(0.0f);
                 }
+
+                Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_UNLIT, renderable.unlit ? 1 : 0);
 
                 Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_UV_SCROLL, scrollData);
 

@@ -81,6 +81,7 @@
 #define SG_PUSH_BONE_BASE_INDEX 2
 // Material
 #define SG_PUSH_MATERIAL_INDEX 3
+#define SG_PUSH_UNLIT 9
 // Depth pass
 #define SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX 4
 // Particle stuff

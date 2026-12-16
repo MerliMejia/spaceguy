@@ -119,6 +119,15 @@ float4 shadeSurface(VSOutput input, bool flipNormal) {
 
   float4 sampledColor = diffuseTexture.Sample(textureSampler, scrollEnabled ? scrollUv : sampledUv); // sRGB image -> linear
 
+  uint materialIndex = PushConstantsBank::getUInt(SG_PUSH_MATERIAL_INDEX);
+  float4 baseColorFactor = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_BASE_COLOR); // rgb = tint, a = opacity
+
+  int isUnlit = PushConstantsBank::getInt(SG_PUSH_UNLIT);
+
+  if (isUnlit != 0) {
+    return float4(sampledColor.rgb * baseColorFactor.rgb, sampledColor.a * baseColorFactor.a);
+  }
+
   // Shading vectors (world space)
   float3 sunPos = UniformBank::getFloat3(SG_SUN_POS_INDEX);
   float3 viewPos = UniformBank::getFloat3(SG_VIEW_POS_INDEX);
@@ -153,8 +162,6 @@ float4 shadeSurface(VSOutput input, bool flipNormal) {
   bool inShadow = !outsideShadowMap && (ndc.z - kShadowBias > depth);
   float visibility = inShadow ? 0.0 : 1.0;
 
-  uint materialIndex = PushConstantsBank::getUInt(SG_PUSH_MATERIAL_INDEX);
-  float4 baseColorFactor = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_BASE_COLOR); // rgb = tint, a = opacity
   float4 paramsA = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_PARAMS_A);
   float4 paramsB = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_PARAMS_B);
   float4 coat = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_CLEARCOAT);
