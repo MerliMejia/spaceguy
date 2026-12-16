@@ -102,6 +102,17 @@ inline glm::mat4 getFloat4x4(const Data &bank, uint32_t index) {
   return result;
 }
 
+static_assert(SG_UNIFORM_MATERIAL_VEC4_FROM + SG_MAX_MATERIALS * SG_MATERIAL_VEC4_SLOTS <= SG_UNIFORM_VEC4_COUNT,
+              "material range does not fit in the uniform bank VEC4 section");
+
+inline void setMaterialSlot(Data &bank, uint32_t materialIndex, uint32_t field, const glm::vec4 &value) {
+  setFloat4(bank, SG_UNIFORM_MATERIAL_VEC4_FROM + materialIndex * SG_MATERIAL_VEC4_SLOTS + field, value);
+}
+
+inline glm::vec4 getMaterialSlot(const Data &bank, uint32_t materialIndex, uint32_t field) {
+  return getFloat4(bank, SG_UNIFORM_MATERIAL_VEC4_FROM + materialIndex * SG_MATERIAL_VEC4_SLOTS + field);
+}
+
 } // namespace UniformBank
 
 namespace PushConstantsBank {

@@ -91,8 +91,8 @@ VSOutput vertAnimated(SkinnedVSInput input) {
   return output;
 }
 
-[shader("fragment")]
-float4 fragMain(VSOutput input) : SV_Target {
+// flipNormal = true when shading the back side of a triangle so N faces the camera.
+float4 shadeSurface(VSOutput input, bool flipNormal) {
   // Hemisphere ambient colors
   static const float3 kAmbientUp = float3(0.175, 0.2, 0.25);
   static const float3 kAmbientDown = float3(0.075, 0.065, 0.06);
@@ -102,8 +102,22 @@ float4 fragMain(VSOutput input) : SV_Target {
   // Textures
   int diffTexIndex = PushConstantsBank::getInt(SG_PUSH_DIFF_TEX_INDEX);
   Texture2D<float4> diffuseTexture = textures[diffTexIndex];
-  float2 sampledUv = float2(input.uv.x, 1.0f - input.uv.y);
-  float4 sampledColor = diffuseTexture.Sample(textureSampler, sampledUv); // sRGB image -> linear
+
+  float4 scroll = PushConstantsBank::getFloat4(SG_PUSH_UV_SCROLL);
+
+  float2 dir = scroll.xy;
+  float speed = scroll.z;
+  float time = scroll.w;
+
+  float2 flippedUv = float2(input.uv.x, 1.0f - input.uv.y);
+
+  float2 scrollUv = flippedUv + dir * speed * time;
+
+  bool scrollEnabled = speed != 0.0f;
+
+  float2 sampledUv = flippedUv;
+
+  float4 sampledColor = diffuseTexture.Sample(textureSampler, scrollEnabled ? scrollUv : sampledUv); // sRGB image -> linear
 
   // Shading vectors (world space)
   float3 sunPos = UniformBank::getFloat3(SG_SUN_POS_INDEX);
@@ -111,6 +125,9 @@ float4 fragMain(VSOutput input) : SV_Target {
   float3 sunIntensity = UniformBank::getFloat3(SG_SUN_INTENSITY_INDEX);
 
   float3 N = normalize(input.worldNormal);
+  if (flipNormal) {
+    N = -N;
+  }
   float3 L = normalize(sunPos - input.worldPosition);
   float3 V = normalize(viewPos - input.worldPosition);
 
@@ -136,19 +153,22 @@ float4 fragMain(VSOutput input) : SV_Target {
   bool inShadow = !outsideShadowMap && (ndc.z - kShadowBias > depth);
   float visibility = inShadow ? 0.0 : 1.0;
 
-  float2 coat = PushConstantsBank::getFloat2(SG_PUSH_MAT_CLEARCOAT);
+  uint materialIndex = PushConstantsBank::getUInt(SG_PUSH_MATERIAL_INDEX);
+  float4 baseColorFactor = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_BASE_COLOR); // rgb = tint, a = opacity
+  float4 paramsA = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_PARAMS_A);
+  float4 paramsB = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_PARAMS_B);
+  float4 coat = UniformBank::getMaterialSlot(materialIndex, SG_MATERIAL_SLOT_CLEARCOAT);
 
   DisneyMaterial mat;
-  float4 baseColorFactor = PushConstantsBank::getFloat4(SG_PUSH_MAT_BASE_COLOR); // rgb = tint, a = opacity
   mat.baseColor = float4(sampledColor.rgb * baseColorFactor.rgb, baseColorFactor.a);
-  mat.metallic = PushConstantsBank::getFloat(SG_PUSH_MAT_METALLIC);
-  mat.subsurface = PushConstantsBank::getFloat(SG_PUSH_MAT_SUBSURFACE);
-  mat.specular = PushConstantsBank::getFloat(SG_PUSH_MAT_SPECULAR);
-  mat.roughness = PushConstantsBank::getFloat(SG_PUSH_MAT_ROUGHNESS);
-  mat.specularTint = PushConstantsBank::getFloat(SG_PUSH_MAT_SPECULAR_TINT);
-  mat.anisotropic = PushConstantsBank::getFloat(SG_PUSH_MAT_ANISOTROPIC);
-  mat.sheen = PushConstantsBank::getFloat(SG_PUSH_MAT_SHEEN);
-  mat.sheenTint = PushConstantsBank::getFloat(SG_PUSH_MAT_SHEEN_TINT);
+  mat.metallic = paramsA.x;
+  mat.subsurface = paramsA.y;
+  mat.specular = paramsA.z;
+  mat.roughness = paramsA.w;
+  mat.specularTint = paramsB.x;
+  mat.anisotropic = paramsB.y;
+  mat.sheen = paramsB.z;
+  mat.sheenTint = paramsB.w;
   mat.clearcoat = coat.x;
   mat.clearcoatGloss = coat.y;
 
@@ -190,3 +210,9 @@ float4 fragMain(VSOutput input) : SV_Target {
 
   return float4(color, alpha);
 }
+
+[shader("fragment")]
+float4 fragMain(VSOutput input) : SV_Target { return shadeSurface(input, false); }
+
+[shader("fragment")]
+float4 fragAlphaTested(VSOutput input, bool isFrontFace: SV_IsFrontFace) : SV_Target { return shadeSurface(input, !isFrontFace); }

@@ -16,6 +16,13 @@ enum class ObjectRenderKind { Static, Animated, TransformAnimated };
 
 enum class BehaviorKind { None, Wizard };
 
+struct UVScroll {
+  glm::vec2 dir = glm::vec2(1.0f, 0.0f);
+  float speed = 1.0f;
+  float time = 0.0f;
+  bool enabled = false;
+};
+
 struct Renderable {
   int entity = -1;
   ObjectRenderKind renderKind = ObjectRenderKind::Static;
@@ -27,7 +34,9 @@ struct Renderable {
   bool visible = true;
   bool unlit = false;
   uint32_t textureIndex = -1;
-  DisneyMaterial material{};
+  uint32_t materialIndex = SG_DEFAULT_MATERIAL_INDEX;
+  UVScroll uvScroll{};
+  bool alphaTested = false; // cutout holes (discard), both faces drawn
 };
 
 struct TransformComponent {

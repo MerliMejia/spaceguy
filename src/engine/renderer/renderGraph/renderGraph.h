@@ -3,6 +3,7 @@
 #include "../images/vImage.h"
 #include "../images/vImageManager.h"
 #include "../images/vTexture.h"
+#include "../materials/vMaterialManager.h"
 #include "../renderNode/computeNode.h"
 #include "../renderNode/renderNode.h"
 #include "../renderNode/renderNodeUtils.h"
@@ -24,6 +25,7 @@ namespace Renderer {
 struct NodePipelines {
   size_t staticPipeline = 0;
   size_t animatedPipeline = 0;
+  size_t alphaTestedPipeline = 0;
 };
 
 namespace RenderGraph {
@@ -54,6 +56,7 @@ struct RenderGraph {
   NodePipelines depthTestPipelines{};
 
   Images::VManager vTextureManager{};
+  Materials::VMaterialManager vMaterialManager{};
 
   Images::TransitionState deptTestWriteAttachmentState{.stage =
                                                            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
@@ -77,6 +80,8 @@ struct RenderGraph {
 
     vTextureManager.init(vDevice, commandPool);
     sampledDepthTexture = vTextureManager.getTextureFromImage();
+
+    vMaterialManager.init();
   }
 
   void init(Renderer::VSwapChain &vSwapChain, Renderer::VDevice &vDevice) {
@@ -335,6 +340,21 @@ struct RenderGraph {
                                                         {RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Vertex, .name = "vertMain"},
                                                          RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Fragment, .name = "fragMain"}});
 
+    mainPipelines.alphaTestedPipeline = mainNode.step2_addPipeline<Blender::V2::Vertex>(
+        vDevice.device,
+        Renderer::step2_pipelineConfigurationProps{
+            .useDepth = true,
+            .colorFormat = vSwapChain.swapChainSurfaceFormat.format,
+            .depthFormat = vk::Format::eD32Sfloat,
+            .samples = vk::SampleCountFlagBits::e4,
+            .useMultiSampling = true,
+            .cullMode = vk::CullModeFlagBits::eNone,
+            .blendEnable = false,
+            .alphaToCoverageEnable = true,
+        },
+        {RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Vertex, .name = "vertMain"},
+         RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Fragment, .name = "fragAlphaTested"}});
+
     // animated pipeline
     mainPipelines.animatedPipeline = mainNode.step2_addPipeline<Blender::V2::SkinnedVertex>(
         vDevice.device,
@@ -371,6 +391,7 @@ struct RenderGraph {
 
     imageIndex = acquiredImageIndex;
 
+    vMaterialManager.writeToBank(context.globalUniformBufferData.data);
     vConfig.updateUniformBuffers(frameIndex, context);
 
     context.particlesCopyRegions.clear();

@@ -30,6 +30,7 @@ inline BasicGameObject guyGameObject;
 
 inline Renderer::Types::Mesh kamehaBallMesh;
 inline BasicGameObject kamehaBallGameObject;
+inline Renderer::Materials::VMaterial *kamehaBallMaterial = nullptr;
 
 inline int dustParticleEmitter = -1;
 
@@ -58,6 +59,8 @@ inline Renderer::Types::Mesh ballFormingMesh;
 
 inline BasicGameObject cylinderGO;
 inline Renderer::Types::Mesh cylinderMesh;
+inline Renderer::Images::VTexture *cylinderTex = nullptr;
+inline Renderer::Materials::VMaterial *cylinderMaterial = nullptr;
 
 inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
   const BonePose &pose = animation.localPose[boneIndex];
@@ -162,7 +165,7 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
     kamehaBallVisibleDelay = 0.0f;
 
     auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
-    kamehaBallRenderable.material.baseColor.w = 0.0f;
+    kamehaBallMaterial->data.baseColor.w = 0.0f;
     kamehaBallRenderable.visible = false;
 
     auto &ballFormingPe = getParticleEmitterComponent(ballFormingParticleEntity);
@@ -171,6 +174,7 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
     auto &cylinderRenderable = getRenderable(cylinderGO.entity);
     cylinderRenderable.visible = false;
+    cylinderRenderable.uvScroll.time = 0;
   };
 
   startKameha.onUpdate = [&]() {
@@ -181,7 +185,7 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
       constexpr float kFadeInPerSecond = 1.0f;
 
       auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
-      float &alpha = kamehaBallRenderable.material.baseColor.w;
+      float &alpha = kamehaBallMaterial->data.baseColor.w;
 
       alpha += kFadeInPerSecond * timeState.deltaTime;
 
@@ -239,9 +243,11 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   kamehaBallGameObject =
       createBasicGameObject(kamehaBallModel, kamehaBallMesh, kamehaBallTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
 
+  kamehaBallMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
+  kamehaBallMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 0.0f};
+
   auto &kamehaBallRenderable = getRenderable(kamehaBallGameObject.entity);
-  kamehaBallRenderable.material = Renderer::Materials::Metals::Titanium;
-  kamehaBallRenderable.material.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 0.0f};
+  kamehaBallRenderable.materialIndex = kamehaBallMaterial->index;
   kamehaBallRenderable.visible = false;
 
   ballFormingParticleEntity = createEntity();
@@ -269,12 +275,22 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   ballFormingParticleEmitter.particleMesh = &ballFormingMesh;
 
   auto cylinderModel = Blender::V2::loadModel("assets/cylinder_v2.3d");
-  cylinderGO = createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
+  cylinderTex = renderer.renderGraph.vTextureManager.createTexture(cylinderModel.texturePath.string(), renderer.vDevice, renderer.renderGraph.commandPool,
+                                                                   renderer.vDevice.graphicsQueue);
+  cylinderGO =
+      createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, cylinderTex->index);
+
+  cylinderMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
+  cylinderMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 1.0f};
 
   auto &cylinderRenderable = getRenderable(cylinderGO.entity);
-  cylinderRenderable.material = Renderer::Materials::Metals::Titanium;
-  cylinderRenderable.material.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 1.0f};
+  cylinderRenderable.materialIndex = cylinderMaterial->index;
   cylinderRenderable.visible = false;
+  cylinderRenderable.alphaTested = true;
+
+  cylinderRenderable.uvScroll.enabled = true;
+  cylinderRenderable.uvScroll.dir = glm::vec2(0.0f, -1.0f);
+  cylinderRenderable.uvScroll.speed = 1.0f;
 }
 
 inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::Data &uniformsBank) {
@@ -336,5 +352,7 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
   cylinderTC.model = transformToModel(cylinderT.position, cylinderT.rotation, cylinderT.scale);
 
   Renderer::Shaders::UniformBank::setFloat4x4(uniformsBank, cylinderTC.modelIndex, cylinderTC.model);
+
+  cylinderRenderable.uvScroll.time += timeState.deltaTime;
 }
 } // namespace Game

@@ -31,6 +31,8 @@ float4x4 getFloat4x4(uint index) {
 
   return float4x4(globalUniforms.data[start + 0], globalUniforms.data[start + 1], globalUniforms.data[start + 2], globalUniforms.data[start + 3]);
 }
+
+float4 getMaterialSlot(uint materialIndex, uint field) { return getFloat4(SG_UNIFORM_MATERIAL_VEC4_FROM + materialIndex * SG_MATERIAL_VEC4_SLOTS + field); }
 };
 
 namespace PushConstantsBank {

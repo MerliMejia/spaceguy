@@ -40,6 +40,8 @@ struct step2_pipelineConfigurationProps {
   bool useMultiSampling = false;
   vk::CullModeFlagBits cullMode = vk::CullModeFlagBits::eBack;
   vk::Bool32 depthWriteEnable = vk::True;
+  vk::Bool32 blendEnable = vk::True;
+  vk::Bool32 alphaToCoverageEnable = vk::False; // only meaningful with useMultiSampling
   //... More stuff when dealing with more stuff
 };
 
@@ -115,11 +117,12 @@ struct RenderNode {
 
     if (props.useMultiSampling) {
       multisampling.rasterizationSamples = props.samples;
+      multisampling.alphaToCoverageEnable = props.alphaToCoverageEnable;
     } else {
       multisampling.rasterizationSamples = vk::SampleCountFlagBits::e1;
     }
 
-    vk::PipelineColorBlendAttachmentState colorBlendAttachment{.blendEnable = vk::True,
+    vk::PipelineColorBlendAttachmentState colorBlendAttachment{.blendEnable = props.blendEnable,
                                                                .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,
                                                                .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
                                                                .colorBlendOp = vk::BlendOp::eAdd,

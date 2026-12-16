@@ -1,5 +1,6 @@
 #pragma once
 
+#include "glm/fwd.hpp"
 #include "renderGraph/renderGraph.h"
 #include "renderNode/renderNodeUtils.h"
 #include "shaders/banksManager.h"
@@ -88,6 +89,16 @@ struct VRenderer {
 
                 TransformComponent &tc = getTransform(renderable.entity);
 
+                glm::vec4 scrollData;
+
+                if (renderable.uvScroll.enabled) {
+                  scrollData = glm::vec4(renderable.uvScroll.dir, renderable.uvScroll.speed, renderable.uvScroll.time);
+                } else {
+                  scrollData = glm::vec4(0.0f);
+                }
+
+                Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_UV_SCROLL, scrollData);
+
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_MODEL_INDEX, tc.modelIndex);
 
                 Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_DIFF_TEX_INDEX,
@@ -95,12 +106,11 @@ struct VRenderer {
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX, renderGraph.sampledDepthTexture->index);
 
-                pushMaterial(pushConstantsBank, renderable);
+                Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_MATERIAL_INDEX, renderable.materialIndex);
               }};
 
-          // depthTestingGroups[renderGraph.depthTestPipelines.staticPipeline]
-          //     .renderCalls.emplace_back(staticRenderCall);
-          mainNodeGroups[renderGraph.mainPipelines.staticPipeline].renderCalls.emplace_back(staticRenderCall);
+          size_t mainGroup = renderable.alphaTested ? renderGraph.mainPipelines.alphaTestedPipeline : renderGraph.mainPipelines.staticPipeline;
+          mainNodeGroups[mainGroup].renderCalls.emplace_back(staticRenderCall);
         }
 
         if (renderable.renderKind == ObjectRenderKind::Animated) {
@@ -114,6 +124,16 @@ struct VRenderer {
 
                 auto &animation = getAnimation(renderable.entity);
 
+                glm::vec4 scrollData;
+
+                if (renderable.uvScroll.enabled) {
+                  scrollData = glm::vec4(renderable.uvScroll.dir, renderable.uvScroll.speed, renderable.uvScroll.time);
+                } else {
+                  scrollData = glm::vec4(0.0f);
+                }
+
+                Renderer::Shaders::PushConstantsBank::setFloat4(pushConstantsBank, SG_PUSH_UV_SCROLL, scrollData);
+
                 Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_BONE_BASE_INDEX, animation.bonePaletteBase);
 
                 TransformComponent &tc = getTransform(renderable.entity);
@@ -125,7 +145,7 @@ struct VRenderer {
 
                 Renderer::Shaders::PushConstantsBank::setInt(pushConstantsBank, SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX, renderGraph.sampledDepthTexture->index);
 
-                pushMaterial(pushConstantsBank, renderable);
+                Renderer::Shaders::PushConstantsBank::setUInt(pushConstantsBank, SG_PUSH_MATERIAL_INDEX, renderable.materialIndex);
               }};
 
           depthTestingGroups[renderGraph.depthTestPipelines.animatedPipeline].renderCalls.emplace_back(animatedRenderCall);
@@ -184,21 +204,5 @@ struct VRenderer {
   }
 
   void cleanup() { window.cleanup(); }
-
-  static void pushMaterial(Renderer::Shaders::PushConstantsBank::PushConstantData &bank, const Renderable &renderable) {
-    namespace PCB = Renderer::Shaders::PushConstantsBank;
-    const DisneyMaterial &m = renderable.material;
-
-    PCB::setFloat4(bank, SG_PUSH_MAT_BASE_COLOR, m.baseColor);
-    PCB::setFloat(bank, SG_PUSH_MAT_METALLIC, m.metallic);
-    PCB::setFloat(bank, SG_PUSH_MAT_SUBSURFACE, m.subsurface);
-    PCB::setFloat(bank, SG_PUSH_MAT_SPECULAR, m.specular);
-    PCB::setFloat(bank, SG_PUSH_MAT_ROUGHNESS, m.roughness);
-    PCB::setFloat(bank, SG_PUSH_MAT_SPECULAR_TINT, m.specularTint);
-    PCB::setFloat(bank, SG_PUSH_MAT_ANISOTROPIC, m.anisotropic);
-    PCB::setFloat(bank, SG_PUSH_MAT_SHEEN, m.sheen);
-    PCB::setFloat(bank, SG_PUSH_MAT_SHEEN_TINT, m.sheenTint);
-    PCB::setFloat2(bank, SG_PUSH_MAT_CLEARCOAT, glm::vec2(m.clearcoat, m.clearcoatGloss));
-  }
 };
 } // namespace Renderer

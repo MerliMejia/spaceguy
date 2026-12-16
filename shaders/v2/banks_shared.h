@@ -38,6 +38,21 @@
 #define SG_PROJ_INDEX (SG_UNIFORM_MAT4_COUNT - 2)
 #define SG_VIEW_INDEX (SG_UNIFORM_MAT4_COUNT - 1)
 
+// Materials
+#define SG_MAX_MATERIALS 10
+#define SG_MATERIAL_VEC4_SLOTS 4
+#define SG_UNIFORM_MATERIAL_VEC4_FROM 0
+#define SG_DEFAULT_MATERIAL_INDEX 0
+// Per-material slot layout
+// rgb = linear base color factor, a = opacity
+#define SG_MATERIAL_SLOT_BASE_COLOR 0
+// x = metallic, y = subsurface, z = specular, w = roughness
+#define SG_MATERIAL_SLOT_PARAMS_A 1
+// x = specularTint, y = anisotropic, z = sheen, w = sheenTint
+#define SG_MATERIAL_SLOT_PARAMS_B 2
+// x = clearcoat, y = clearcoatGloss, zw = unused
+#define SG_MATERIAL_SLOT_CLEARCOAT 3
+
 // Push-constant bank
 #define SG_PUSH_FLOAT_COUNT 8
 #define SG_PUSH_VEC2_COUNT 2
@@ -64,6 +79,8 @@
 #define SG_PUSH_DIFF_TEX_INDEX 1
 // Animation stuff
 #define SG_PUSH_BONE_BASE_INDEX 2
+// Material
+#define SG_PUSH_MATERIAL_INDEX 3
 // Depth pass
 #define SG_PUSH_SAMPLED_DEPTH_PASS_IMAGE_INDEX 4
 // Particle stuff
@@ -72,15 +89,6 @@
 #define SG_PUSH_PARTICLE_EMITTER_RANGE_COUNT_INDEX 7
 #define SG_PUSH_PARTICLE_EMITTER_CLIP 8
 // FLOATS
-// Disney BRDF material
-#define SG_PUSH_MAT_METALLIC 0
-#define SG_PUSH_MAT_SUBSURFACE 1
-#define SG_PUSH_MAT_SPECULAR 2
-#define SG_PUSH_MAT_ROUGHNESS 3
-#define SG_PUSH_MAT_SPECULAR_TINT 4
-#define SG_PUSH_MAT_ANISOTROPIC 5
-#define SG_PUSH_MAT_SHEEN 6
-#define SG_PUSH_MAT_SHEEN_TINT 7
 // Particle stuff (compute pass only)
 #define SG_PUSH_EMITTER_MIN_SCALE 1
 #define SG_PUSH_EMITTER_MAX_SCALE 2
@@ -88,17 +96,12 @@
 #define SG_PUSH_EMITTER_MAX_OPACITY 4
 #define SG_PUSH_EMITTER_FADE_IN 5
 #define SG_PUSH_EMITTER_FADE_OUT 6
-// VEC2
-// Material stuff
-// x = clearcoat, y = clearcoatGloss
-#define SG_PUSH_MAT_CLEARCOAT 0
 // VEC4
-// Material stuff
-// rgb = linear base color factor, a = opacity
-#define SG_PUSH_MAT_BASE_COLOR 0
 // Particle stuff (particle draw pass only)
 #define SG_PUSH_EMITTER_COLOR_FROM 0
 #define SG_PUSH_EMITTER_COLOR_TO 1
+// Renderable stuff (main node pass only)
+#define SG_PUSH_UV_SCROLL 0
 
 // Animation stuff
 #define SG_BONE_PALETTE_MAT4_COUNT 256

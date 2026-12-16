@@ -316,7 +316,7 @@ BasicGameObject createBasicGameObject(Blender::V2::BlenderModel blenderModel, Re
   Renderable &renderable = addRenderable(entity);
   renderable.meshV2 = &mesh;
   renderable.textureIndex = textureIndex;
-  renderable.material = DisneyMaterial{};
+  renderable.materialIndex = SG_DEFAULT_MATERIAL_INDEX;
 
   TransformComponent &tc = addTransform(entity);
   Transform floorT = modelToTransform(tc.model);
@@ -342,7 +342,7 @@ BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel,
   renderable.animatedMeshV2 = &mesh;
   renderable.textureIndex = textureIndex;
   renderable.renderKind = ObjectRenderKind::Animated;
-  renderable.material = DisneyMaterial{};
+  renderable.materialIndex = SG_DEFAULT_MATERIAL_INDEX;
 
   TransformComponent &tc = addTransform(entity);
   Transform floorT = modelToTransform(tc.model);
