@@ -206,10 +206,10 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
         kamehaBallRenderable.visible = true;
       }
 
-      if (alpha > 1.0f) {
+      if (alpha > 0.7f) {
         auto &ballFormingPe = getParticleEmitterComponent(ballFormingParticleEntity);
         ballFormingPe.loop = false;
-        alpha = 1.0f;
+        alpha = 0.7f;
       }
     }
   };
@@ -305,7 +305,7 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   cylinderMaterial->data.baseColor = glm::vec4{1.0f, 1.0f, 1.0f, 1.0f};
 
   outerCylinderMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
-  outerCylinderMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
+  outerCylinderMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 0.8f, 0.8f};
 
   auto &cylinderRenderable = getRenderable(cylinderGO.entity);
   cylinderRenderable.materialIndex = cylinderMaterial->index;
