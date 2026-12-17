@@ -41,6 +41,7 @@ void initWorld(World &world, GLFWwindow *windowHandler, Renderer::VRenderer &ren
 
   Transform tc = modelToTransform(floorModelMatrix);
 
-  createBasicGameObject(floorModel, world.floorMesh, tc, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, world.floorDiffuse->index);
+  createBasicGameObject("floor", floorModel, tc, uniformsBank, renderer.renderGraph.vMeshManager, renderer.renderGraph.commandPool, renderer.vDevice,
+                        world.floorDiffuse->index);
 }
 } // namespace Gameplay

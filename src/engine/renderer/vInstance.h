@@ -27,11 +27,11 @@ VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlag
 namespace Renderer {
 
 struct VInstance {
+  vk::raii::Context context;
   vk::raii::Instance handler = nullptr;
   const std::vector<char const *> validationLayers = {"VK_LAYER_KHRONOS_validation"};
 
   vk::raii::DebugUtilsMessengerEXT debugMessenger = nullptr;
-  vk::raii::Context context;
 
   std::vector<const char *> getRequiredInstanceExtensions() {
     uint32_t glfwExtensionCount = 0;

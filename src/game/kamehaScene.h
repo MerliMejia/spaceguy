@@ -21,14 +21,11 @@
 
 namespace Game {
 
-inline Renderer::Types::Mesh particleMesh;
 inline Renderer::Images::VTexture *particleTexture;
 
-inline Renderer::Types::AnimatedMesh guyMesh;
 inline Renderer::Images::VTexture *guyDiffuse;
 inline BasicGameObject guyGameObject;
 
-inline Renderer::Types::Mesh kamehaBallMesh;
 inline BasicGameObject kamehaBallGameObject;
 inline Renderer::Materials::VMaterial *kamehaBallMaterial = nullptr;
 
@@ -55,11 +52,9 @@ inline float kamehaBallScale = 2.0f;
 inline float kamehaBallVisibleDelay = 0.0f;
 
 inline int ballFormingParticleEntity = -1;
-inline Renderer::Types::Mesh ballFormingMesh;
 
 inline BasicGameObject cylinderGO;
 inline BasicGameObject outerCylinderGO;
-inline Renderer::Types::Mesh cylinderMesh;
 inline Renderer::Images::VTexture *cylinderTex = nullptr;
 inline Renderer::Images::VTexture *outerCylinderTex = nullptr;
 inline Renderer::Materials::VMaterial *cylinderMaterial = nullptr;
@@ -71,9 +66,12 @@ inline constexpr float kOuterConeMouthRadius = 1.0;
 inline float kamehaInnerConeRatio = 1.0f;
 inline float kamehaOuterConeRatio = 1.1f;
 
-inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex) {
+inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, size_t boneIndex, Renderer::VRenderer &renderer) {
   const BonePose &pose = animation.localPose[boneIndex];
   glm::mat4 boneModel = transformToModel(pose.location, pose.rotation, pose.scale);
+
+  auto &guyRenderable = getRenderable(guyGameObject.entity);
+  auto &guyMesh = renderer.renderGraph.vMeshManager.getAnimatedMesh(guyRenderable.animatedMeshV2);
 
   int parent = guyMesh.boneParents[boneIndex];
 
@@ -86,7 +84,7 @@ inline glm::mat4 computeBoneModelMatrix(const AnimationComponent &animation, siz
   return boneModel;
 }
 
-inline void trackHandBoneTransform() {
+inline void trackHandBoneTransform(Renderer::VRenderer &renderer) {
   const AnimationComponent &animation = getAnimation(guyGameObject.entity);
   const size_t poseCount = animation.localPose.size();
 
@@ -94,8 +92,8 @@ inline void trackHandBoneTransform() {
     return;
   }
 
-  const glm::mat4 leftHand = computeBoneModelMatrix(animation, hand_lIndex);
-  const glm::mat4 rightHand = computeBoneModelMatrix(animation, hand_rIndex);
+  const glm::mat4 leftHand = computeBoneModelMatrix(animation, hand_lIndex, renderer);
+  const glm::mat4 rightHand = computeBoneModelMatrix(animation, hand_rIndex, renderer);
 
   const glm::vec4 palmPointInBone(0.0f, kamehaPalmDistance, 0.0f, 1.0f);
 
@@ -133,12 +131,13 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   guyTransform.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
   guyTransform.scale = glm::vec3(1.0f);
 
-  guyGameObject =
-      createAnimatedGameObject(guyModel, guyMesh, guyTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, guyDiffuse->index);
+  guyGameObject = createAnimatedGameObject("guyGameObject", guyModel, guyTransform, uniformsBank, renderer.renderGraph.vMeshManager,
+                                           renderer.renderGraph.commandPool, renderer.vDevice, guyDiffuse->index);
 
   auto dustBlenderModel = Blender::V2::loadModel("assets/kkh_dust_particle_v2.3d");
 
-  particleMesh = Renderer::Generators::generateMesh(dustBlenderModel.vertices, dustBlenderModel.indices, renderer.renderGraph.commandPool, renderer.vDevice);
+  size_t particleMesh = renderer.renderGraph.vMeshManager.acquireMesh("particleMesh", dustBlenderModel.vertices, dustBlenderModel.indices,
+                                                                      renderer.renderGraph.commandPool, renderer.vDevice);
 
   particleTexture = renderer.renderGraph.vTextureManager.createTexture(dustBlenderModel.texturePath.string(), renderer.vDevice,
                                                                        renderer.renderGraph.commandPool, renderer.vDevice.graphicsQueue);
@@ -150,7 +149,7 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   dustParticleEmitter = createEntity();
   ParticleEmitterComponent &particleEmitter = addParticleEmitterComponent(dustParticleEmitter);
-  particleEmitter.particleMesh = &particleMesh;
+  particleEmitter.particleMesh = particleMesh;
   particleEmitter.textureIndex = particleTexture->index;
   Gameplay::Configs::setDustParticleEmitter(particleEmitter);
   particleEmitter.visible = false;
@@ -230,8 +229,8 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   shootKameha.transitions.push_back(endKameha);
 
-  endShootKameha.onUpdate = [&]() {
-    if (didActiveAnimationCrossFrame(guyGameObject.entity, Animations::Guy::kameha_shoot, 4.0f)) {
+  endShootKameha.onUpdate = [&, meshManager = &renderer.renderGraph.vMeshManager]() {
+    if (didActiveAnimationCrossFrame(guyGameObject.entity, Animations::Guy::kameha_shoot, 4.0f, *meshManager)) {
       auto &cylinderRenderable = getRenderable(cylinderGO.entity);
       cylinderRenderable.visible = true;
 
@@ -253,8 +252,8 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
 
   Transform kamehaBallTransform = modelToTransform(kamehaBallMatrix);
 
-  kamehaBallGameObject =
-      createBasicGameObject(kamehaBallModel, kamehaBallMesh, kamehaBallTransform, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice);
+  kamehaBallGameObject = createBasicGameObject("kamehaBallGameObject", kamehaBallModel, kamehaBallTransform, uniformsBank, renderer.renderGraph.vMeshManager,
+                                               renderer.renderGraph.commandPool, renderer.vDevice);
 
   kamehaBallMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
   kamehaBallMaterial->data.baseColor = glm::vec4{0.0f, 0.0f, 1.0f, 0.0f};
@@ -285,8 +284,8 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   ballFormingParticleEmitter.particleOverTime.colorFrom = glm::vec4{0.5f, 0.0f, 1.0f, 1.0f};
   ballFormingParticleEmitter.particleOverTime.colorTo = glm::vec4{0.0f, 0.0f, 0.8f, 1.0f};
 
-  ballFormingMesh = Renderer::Generators::quad(renderer.renderGraph.commandPool, renderer.vDevice);
-  ballFormingParticleEmitter.particleMesh = &ballFormingMesh;
+  ballFormingParticleEmitter.particleMesh =
+      renderer.renderGraph.vMeshManager.acquireQuadMesh("ballFormingMesh", renderer.renderGraph.commandPool, renderer.vDevice);
 
   auto cylinderModel = Blender::V2::loadModel("assets/cylinder_v2.3d");
   cylinderTex = renderer.renderGraph.vTextureManager.createTexture(cylinderModel.texturePath.string(), renderer.vDevice, renderer.renderGraph.commandPool,
@@ -295,11 +294,11 @@ inline void init(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank::
   outerCylinderTex = renderer.renderGraph.vTextureManager.createTexture("assets/OUTER_CYLINDER_TEX.png", renderer.vDevice, renderer.renderGraph.commandPool,
                                                                         renderer.vDevice.graphicsQueue);
 
-  cylinderGO =
-      createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice, cylinderTex->index);
+  cylinderGO = createBasicGameObject("cylinderGO", cylinderModel, Transform{}, uniformsBank, renderer.renderGraph.vMeshManager,
+                                     renderer.renderGraph.commandPool, renderer.vDevice, cylinderTex->index);
 
-  outerCylinderGO = createBasicGameObject(cylinderModel, cylinderMesh, Transform{}, uniformsBank, renderer.renderGraph.commandPool, renderer.vDevice,
-                                          outerCylinderTex->index);
+  outerCylinderGO = createBasicGameObject("outerCylinderGO", cylinderModel, Transform{}, uniformsBank, renderer.renderGraph.vMeshManager,
+                                          renderer.renderGraph.commandPool, renderer.vDevice, outerCylinderTex->index);
 
   cylinderMaterial = renderer.renderGraph.vMaterialManager.createMaterial(Renderer::Materials::Metals::Titanium);
   cylinderMaterial->data.baseColor = glm::vec4{1.0f, 1.0f, 1.0f, 1.0f};
@@ -359,7 +358,7 @@ inline void update(Renderer::VRenderer &renderer, Renderer::Shaders::UniformBank
     kamehaMachine.run();
   }
 
-  trackHandBoneTransform();
+  trackHandBoneTransform(renderer);
 
   TransformComponent &kamehaBallTc = getTransform(kamehaBallGameObject.entity);
   kamehaBallTc.model = kamehaBallMatrix;

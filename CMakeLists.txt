@@ -34,6 +34,7 @@ add_executable(spaceguy
     src/systems/particlesSystem.cpp
     src/gameplay/world.cpp
     src/systems/finiteStateMachine.cpp
+    src/engine/renderer/mesh/vMeshManager.cpp
 )
 
 # Slang -> SPIR-V

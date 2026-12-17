@@ -10,20 +10,30 @@
 #include <stdexcept>
 #include <vector>
 
-static float getCurrentBlenderFrame(const AnimationComponent &animation, const Renderable &renderable, const AnimationClipGpu &clip) {
+static const Renderer::Types::AnimatedMesh *tryGetSkinnedMesh(const Renderable &renderable, const Renderer::Mesh::VMeshManager &meshManager) {
+  if (renderable.renderKind != ObjectRenderKind::Animated || !meshManager.isValid(renderable.animatedMeshV2)) {
+    return nullptr;
+  }
 
-  return static_cast<float>(clip.startFrame) + animation.animationTimeSeconds * renderable.animatedMeshV2->fps;
+  return &meshManager.getAnimatedMesh(renderable.animatedMeshV2);
 }
 
-static void updateAnimation(int entity) {
+static float getCurrentBlenderFrame(const AnimationComponent &animation, float fps, const AnimationClipGpu &clip) {
+
+  return static_cast<float>(clip.startFrame) + animation.animationTimeSeconds * fps;
+}
+
+static void updateAnimation(int entity, const Renderer::Mesh::VMeshManager &meshManager) {
   Renderable &renderable = getRenderable(entity);
   AnimationComponent &animation = getAnimation(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
+  const Renderer::Types::AnimatedMesh *mesh = tryGetSkinnedMesh(renderable, meshManager);
+
+  if (mesh == nullptr || mesh->animations.empty()) {
     return;
   }
 
-  const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
+  const AnimationClipGpu &clip = mesh->animations[animation.activeAnimation];
 
   const float durationFrames = static_cast<float>(clip.endFrame - clip.startFrame);
 
@@ -32,7 +42,7 @@ static void updateAnimation(int entity) {
     return;
   }
 
-  const float durationSeconds = durationFrames / renderable.animatedMeshV2->fps;
+  const float durationSeconds = durationFrames / mesh->fps;
 
   animation.animationTimeSeconds += timeState.deltaTime * animation.animationPlaySpeed;
   animation.clipStepCount++;
@@ -55,7 +65,7 @@ static void updateAnimation(int entity) {
     }
   }
 
-  const float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
+  const float currentFrame = getCurrentBlenderFrame(animation, mesh->fps, clip);
   animation.activeFrame = static_cast<uint32_t>(currentFrame);
 }
 
@@ -178,11 +188,13 @@ static void updateTransformAnimation(int entity) {
   transformComponent.model = transformComponent.baseModel * transform;
 }
 
-static void updateTransitionAnimation(int entity) {
+static void updateTransitionAnimation(int entity, const Renderer::Mesh::VMeshManager &meshManager) {
   Renderable &renderable = getRenderable(entity);
   AnimationComponent &animation = getAnimation(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
+  const Renderer::Types::AnimatedMesh *mesh = tryGetSkinnedMesh(renderable, meshManager);
+
+  if (mesh == nullptr || mesh->animations.empty()) {
     return;
   }
 
@@ -256,14 +268,12 @@ static void sampleClipPose(const Renderer::Types::AnimatedMesh &mesh, const Anim
   }
 }
 
-static void evaluateLocalPose(int entity) {
-  const Renderable &renderable = getRenderable(entity);
+static void evaluateLocalPose(int entity, const Renderer::Types::AnimatedMesh &mesh) {
   AnimationComponent &animation = getAnimation(entity);
-  const Renderer::Types::AnimatedMesh &mesh = *renderable.animatedMeshV2;
 
   if (!animation.transition.isTransitioning) {
     const AnimationClipGpu &clip = mesh.animations[animation.activeAnimation];
-    sampleClipPose(mesh, clip, getCurrentBlenderFrame(animation, renderable, clip), animation.localPose);
+    sampleClipPose(mesh, clip, getCurrentBlenderFrame(animation, mesh.fps, clip), animation.localPose);
     return;
   }
 
@@ -285,15 +295,17 @@ static void evaluateLocalPose(int entity) {
   }
 }
 
-static void updateSkeleton(int entity, Renderer::Shaders::BonePaletteBank::Data &bonePalette) {
+static void updateSkeleton(int entity, Renderer::Shaders::BonePaletteBank::Data &bonePalette, const Renderer::Mesh::VMeshManager &meshManager) {
   const Renderable &renderable = getRenderable(entity);
   AnimationComponent &animation = getAnimation(entity);
 
-  if (renderable.renderKind != ObjectRenderKind::Animated || renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty()) {
+  const Renderer::Types::AnimatedMesh *skinnedMesh = tryGetSkinnedMesh(renderable, meshManager);
+
+  if (skinnedMesh == nullptr || skinnedMesh->animations.empty()) {
     return;
   }
 
-  const Renderer::Types::AnimatedMesh &mesh = *renderable.animatedMeshV2;
+  const Renderer::Types::AnimatedMesh &mesh = *skinnedMesh;
   const uint32_t boneCount = mesh.boneCount();
 
   if (boneCount == 0) {
@@ -304,7 +316,7 @@ static void updateSkeleton(int entity, Renderer::Shaders::BonePaletteBank::Data 
     animation.bonePaletteBase = allocateBonePalette(boneCount);
   }
 
-  evaluateLocalPose(entity);
+  evaluateLocalPose(entity, mesh);
 
   std::vector<glm::mat4> model(boneCount);
 
@@ -319,7 +331,7 @@ static void updateSkeleton(int entity, Renderer::Shaders::BonePaletteBank::Data 
   }
 }
 
-void updateAttachmentAnimations() {
+void updateAttachmentAnimations(const Renderer::Mesh::VMeshManager &meshManager) {
   for (AttachmentAnimationComponent &attachment : resources.attachmentAnimationComponents) {
     if (!isEntityAlive(attachment.entity) || !isEntityAlive(attachment.parentEntity)) {
       continue;
@@ -328,11 +340,13 @@ void updateAttachmentAnimations() {
     Renderable &parentRenderable = getRenderable(attachment.parentEntity);
     AnimationComponent &parentAnimation = getAnimation(attachment.parentEntity);
 
-    if (parentRenderable.animatedMeshV2 == nullptr) {
+    const Renderer::Types::AnimatedMesh *parentMesh = tryGetSkinnedMesh(parentRenderable, meshManager);
+
+    if (parentMesh == nullptr) {
       continue;
     }
 
-    const Renderer::Types::AnimatedMesh &mesh = *parentRenderable.animatedMeshV2;
+    const Renderer::Types::AnimatedMesh &mesh = *parentMesh;
 
     if (parentAnimation.activeAnimation >= mesh.animations.size()) {
       continue;
@@ -403,7 +417,7 @@ Blender::V2::BlenderModel loadAnimatedModel(std::string path) {
   return model;
 }
 
-void updateAnimations(Renderer::Shaders::BonePaletteBank::Data &bonePalette) {
+void updateAnimations(Renderer::Shaders::BonePaletteBank::Data &bonePalette, const Renderer::Mesh::VMeshManager &meshManager) {
   for (AnimationComponent &animation : resources.animations) {
     if (!isEntityAlive(animation.entity))
       continue;
@@ -411,12 +425,12 @@ void updateAnimations(Renderer::Shaders::BonePaletteBank::Data &bonePalette) {
     animation.previousAnimationTimeSeconds = animation.animationTimeSeconds;
 
     if (!animation.transition.isTransitioning) {
-      updateAnimation(animation.entity);
+      updateAnimation(animation.entity, meshManager);
     } else {
-      updateTransitionAnimation(animation.entity);
+      updateTransitionAnimation(animation.entity, meshManager);
     }
-    updateSkeleton(animation.entity, bonePalette);
-    updateAttachmentAnimations();
+    updateSkeleton(animation.entity, bonePalette, meshManager);
+    updateAttachmentAnimations(meshManager);
     updateTransformAnimation(animation.entity);
   }
 }
@@ -431,23 +445,24 @@ bool hasTransitionAnimationEnded(int entity) {
   return animation.transition.animationTimeSeconds >= animation.transition.duration;
 }
 
-bool hasActiveAnimationEnded(int entity) {
+bool hasActiveAnimationEnded(int entity, const Renderer::Mesh::VMeshManager &meshManager) {
   const Renderable &renderable = getRenderable(entity);
   const AnimationComponent &animation = getAnimation(entity);
 
   if (renderable.renderKind == ObjectRenderKind::Animated) {
-    if (renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty() ||
-        animation.activeAnimation >= renderable.animatedMeshV2->animations.size()) {
+    const Renderer::Types::AnimatedMesh *mesh = tryGetSkinnedMesh(renderable, meshManager);
+
+    if (mesh == nullptr || mesh->animations.empty() || animation.activeAnimation >= mesh->animations.size()) {
       return false;
     }
 
-    const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
+    const AnimationClipGpu &clip = mesh->animations[animation.activeAnimation];
 
     if (clip.loop) {
       return false;
     }
 
-    const float durationSeconds = static_cast<float>(clip.endFrame - clip.startFrame) / renderable.animatedMeshV2->fps;
+    const float durationSeconds = static_cast<float>(clip.endFrame - clip.startFrame) / mesh->fps;
 
     return animation.animationTimeSeconds >= durationSeconds;
   }
@@ -472,19 +487,20 @@ bool hasActiveAnimationEnded(int entity) {
   return false;
 }
 
-bool hasActiveAnimationReachedFrame(int entity, float frame) {
+bool hasActiveAnimationReachedFrame(int entity, float frame, const Renderer::Mesh::VMeshManager &meshManager) {
   const Renderable &renderable = getRenderable(entity);
   const AnimationComponent &animation = getAnimation(entity);
 
   if (renderable.renderKind == ObjectRenderKind::Animated) {
-    if (renderable.animatedMeshV2 == nullptr || renderable.animatedMeshV2->animations.empty() ||
-        animation.activeAnimation >= renderable.animatedMeshV2->animations.size()) {
+    const Renderer::Types::AnimatedMesh *mesh = tryGetSkinnedMesh(renderable, meshManager);
+
+    if (mesh == nullptr || mesh->animations.empty() || animation.activeAnimation >= mesh->animations.size()) {
       return false;
     }
 
-    const AnimationClipGpu &clip = renderable.animatedMeshV2->animations[animation.activeAnimation];
+    const AnimationClipGpu &clip = mesh->animations[animation.activeAnimation];
 
-    float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
+    float currentFrame = getCurrentBlenderFrame(animation, mesh->fps, clip);
     return currentFrame >= frame;
   }
 
@@ -496,23 +512,23 @@ bool hasActiveAnimationReachedFrame(int entity, float frame) {
 
     const AnimationClipGpu &clip = renderable.transformAnimatedMesh->animations[animation.activeAnimation];
 
-    float currentFrame = getCurrentBlenderFrame(animation, renderable, clip);
+    float currentFrame = getCurrentTransformBlenderFrame(animation, renderable, clip);
     return currentFrame >= frame;
   }
 
   return false;
 }
 
-bool didActiveAnimationCrossFrame(int entity, uint32_t animationIndex, float frame) {
+bool didActiveAnimationCrossFrame(int entity, uint32_t animationIndex, float frame, const Renderer::Mesh::VMeshManager &meshManager) {
   const Renderable &renderable = getRenderable(entity);
   const AnimationComponent &animation = getAnimation(entity);
 
   const std::vector<AnimationClipGpu> *clips = nullptr;
   float fps = 0.0f;
 
-  if (renderable.renderKind == ObjectRenderKind::Animated && renderable.animatedMeshV2 != nullptr) {
-    clips = &renderable.animatedMeshV2->animations;
-    fps = renderable.animatedMeshV2->fps;
+  if (const Renderer::Types::AnimatedMesh *mesh = tryGetSkinnedMesh(renderable, meshManager)) {
+    clips = &mesh->animations;
+    fps = mesh->fps;
   } else if (renderable.renderKind == ObjectRenderKind::TransformAnimated && renderable.transformAnimatedMesh != nullptr) {
     clips = &renderable.transformAnimatedMesh->animations;
     fps = renderable.transformAnimatedMesh->fps;

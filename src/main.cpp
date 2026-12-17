@@ -38,11 +38,11 @@ int main() {
       world.camera.update(renderer.vSwapChain.swapChainExtent.width, renderer.vSwapChain.swapChainExtent.height, uniformsBank, renderer.window.handler);
 
       updateParticlesSystem(renderer.renderGraph);
-      updateAnimations(renderer.renderGraph.context.bonePaletteData);
+      updateAnimations(renderer.renderGraph.context.bonePaletteData, renderer.renderGraph.vMeshManager);
 
       Game::update(renderer, uniformsBank);
 
-      processDestroyQueue();
+      processDestroyQueue(renderer.renderGraph.vMeshManager, renderer.renderGraph.frameNumber);
     };
 
     renderer.run();

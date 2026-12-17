@@ -51,7 +51,8 @@ struct Window {
     surface = vk::raii::SurfaceKHR(instance, _surface);
   }
 
-  void cleanup() {
+  ~Window() {
+    surface = nullptr;
     glfwDestroyWindow(handler);
     glfwTerminate();
   }

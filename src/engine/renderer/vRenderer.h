@@ -5,6 +5,7 @@
 #include "renderNode/renderNodeUtils.h"
 #include "shaders/banksManager.h"
 #include "shaders/shaders.h"
+#include "utils/types.h"
 #include "vDevice.h"
 #include "vInstance.h"
 #include "vSwapChain.h"
@@ -25,7 +26,6 @@ struct VRenderer {
 
     initVulkan();
     mainLoop();
-    cleanup();
   }
 
   std::function<void()> onUpdate;
@@ -80,10 +80,13 @@ struct VRenderer {
         }
 
         if (renderable.renderKind == ObjectRenderKind::Static) {
+
+          auto &mesh = renderGraph.vMeshManager.getMesh(renderable.meshV2);
+
           auto staticRenderCall = RenderNodeUtils::RenderCall{
-              .vertexBuffer = renderable.meshV2->vertexAllocations.buffer,
-              .indexBuffer = renderable.meshV2->indexAllocations.buffer,
-              .indexCount = renderable.meshV2->indexCount,
+              .vertexBuffer = mesh.vertexAllocations.buffer,
+              .indexBuffer = mesh.indexAllocations.buffer,
+              .indexCount = mesh.indexCount,
               .updatePushConstants = [this, &renderable]() {
                 auto &pushConstantsBank = renderGraph.context.pushConstantBank;
 
@@ -117,10 +120,12 @@ struct VRenderer {
 
         if (renderable.renderKind == ObjectRenderKind::Animated) {
 
+          auto &animatedMesh = renderGraph.vMeshManager.getAnimatedMesh(renderable.animatedMeshV2);
+
           auto animatedRenderCall = RenderNodeUtils::RenderCall{
-              .vertexBuffer = renderable.animatedMeshV2->mesh.vertexAllocations.buffer,
-              .indexBuffer = renderable.animatedMeshV2->mesh.indexAllocations.buffer,
-              .indexCount = renderable.animatedMeshV2->mesh.indexCount,
+              .vertexBuffer = animatedMesh.mesh.vertexAllocations.buffer,
+              .indexBuffer = animatedMesh.mesh.indexAllocations.buffer,
+              .indexCount = animatedMesh.mesh.indexCount,
               .updatePushConstants = [&]() {
                 auto &pushConstantsBank = renderGraph.context.pushConstantBank;
 
@@ -160,6 +165,8 @@ struct VRenderer {
       for (auto &emitter : resources.particleEmitters) {
         if (emitter.visible) {
 
+          auto &mesh = renderGraph.vMeshManager.getMesh(emitter.particleMesh);
+
           renderGraph.particlesComputeNode.computeCalls.push_back(Renderer::RenderNodeUtils::ComputeCall{
               .updatePushConstants =
                   [&] {
@@ -178,9 +185,9 @@ struct VRenderer {
               .count = static_cast<uint32_t>(emitter.range.to - emitter.range.from)});
 
           renderGraph.particlesDrawNode.pipelineGroups[0].renderCalls.push_back(Renderer::RenderNodeUtils::RenderCall{
-              .vertexBuffer = emitter.particleMesh->vertexAllocations.buffer,
-              .indexBuffer = emitter.particleMesh->indexAllocations.buffer,
-              .indexCount = emitter.particleMesh->indexCount,
+              .vertexBuffer = mesh.vertexAllocations.buffer,
+              .indexBuffer = mesh.indexAllocations.buffer,
+              .indexCount = mesh.indexCount,
               .instanceCount = emitter.maxParticles(),
               .updatePushConstants = [&]() {
                 auto &pushConstantsBank = renderGraph.context.pushConstantBank;
@@ -232,7 +239,5 @@ struct VRenderer {
     vSwapChain.recreate(vDevice.physicalDevice, window.surface, vDevice.device, window.handler);
     renderGraph.recreateSizeDependentResources(vSwapChain, vDevice);
   }
-
-  void cleanup() { window.cleanup(); }
 };
 } // namespace Renderer

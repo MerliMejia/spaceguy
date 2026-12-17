@@ -234,7 +234,20 @@ ParticleEmitterComponent *tryGetParticleEmitterComponent(int entity) {
   return tryGetComponent<ParticleEmitterComponent>(entity, entityToParticleEmitters, resources.particleEmitters);
 }
 
-static void destroyRenderable(int entity) { destroyComponent<Renderable>(entity, entityToRenderables, resources.renderables); }
+static void destroyRenderable(int entity, Renderer::Mesh::VMeshManager &vMeshManager, uint64_t frameNumber) {
+  // Release mesh handles before destroyComponent
+  if (Renderable *renderable = tryGetRenderable(entity)) {
+    if (renderable->meshV2 != Renderer::Mesh::INVALID_MESH_HANDLE) {
+      vMeshManager.release(renderable->meshV2, frameNumber);
+    }
+
+    if (renderable->animatedMeshV2 != Renderer::Mesh::INVALID_MESH_HANDLE) {
+      vMeshManager.release(renderable->animatedMeshV2, frameNumber);
+    }
+  }
+
+  destroyComponent<Renderable>(entity, entityToRenderables, resources.renderables);
+}
 
 static void destroyTransform(int entity) {
   TransformComponent *transform = tryGetTransform(entity);
@@ -279,9 +292,18 @@ static void destroyOgreBahaviorComponent(int entity) { destroyComponent(entity, 
 
 static void destroyGravity(int entity) { destroyComponent(entity, entityToGravities, resources.gravities); }
 
-static void destroyParticleEmitter(int entity) { destroyComponent(entity, entityToParticleEmitters, resources.particleEmitters); }
+static void destroyParticleEmitter(int entity, Renderer::Mesh::VMeshManager &vMeshManager, uint64_t frameNumber) {
+  // Release the mesh handle before destroyComponent
+  if (ParticleEmitterComponent *emitter = tryGetParticleEmitterComponent(entity)) {
+    if (emitter->particleMesh != Renderer::Mesh::INVALID_MESH_HANDLE) {
+      vMeshManager.release(emitter->particleMesh, frameNumber);
+    }
+  }
 
-void processDestroyQueue() {
+  destroyComponent(entity, entityToParticleEmitters, resources.particleEmitters);
+}
+
+void processDestroyQueue(Renderer::Mesh::VMeshManager &vMeshManager, uint64_t frameNumber) {
   // Destruction can enqueue owned child entities. Indexing remains valid if
   // the vector reallocates while those dependencies are appended.
   for (std::size_t i = 0; i < destroyQueue.size(); ++i) {
@@ -289,7 +311,7 @@ void processDestroyQueue() {
     if (!alive.contains(entity)) {
       continue;
     }
-    destroyRenderable(entity);
+    destroyRenderable(entity, vMeshManager, frameNumber);
     destroyTransform(entity);
     destroyAnimation(entity);
     destroyProjectile(entity);
@@ -299,22 +321,22 @@ void processDestroyQueue() {
     destroyAttachmentAnimationComponent(entity);
     destroyOgreBahaviorComponent(entity);
     destroyGravity(entity);
-    destroyParticleEmitter(entity);
+    destroyParticleEmitter(entity, vMeshManager, frameNumber);
     alive.erase(entity);
   }
 
   destroyQueue.clear();
 }
 
-BasicGameObject createBasicGameObject(Blender::V2::BlenderModel blenderModel, Renderer::Types::Mesh &mesh, Transform transform,
-                                      Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
-                                      uint32_t textureIndex) {
+BasicGameObject createBasicGameObject(std::string label, const Blender::V2::BlenderModel &model, Transform transform,
+                                      Renderer::Shaders::UniformBank::Data &uniformsBank, Renderer::Mesh::VMeshManager &vMeshManager,
+                                      vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice, uint32_t textureIndex) {
 
-  mesh = Renderer::Generators::generateMesh<Blender::V2::Vertex>(blenderModel.vertices, blenderModel.indices, commandPool, vDevice);
+  size_t mesh = vMeshManager.acquireMesh(label, model.vertices, model.indices, commandPool, vDevice);
 
   int entity = createEntity();
   Renderable &renderable = addRenderable(entity);
-  renderable.meshV2 = &mesh;
+  renderable.meshV2 = mesh;
   renderable.textureIndex = textureIndex;
   renderable.materialIndex = SG_DEFAULT_MATERIAL_INDEX;
 
@@ -331,15 +353,15 @@ BasicGameObject createBasicGameObject(Blender::V2::BlenderModel blenderModel, Re
   return BasicGameObject{.entity = entity};
 }
 
-BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel blenderModel, Renderer::Types::AnimatedMesh &mesh, Transform transform,
-                                         Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
-                                         uint32_t textureIndex) {
+BasicGameObject createAnimatedGameObject(std::string label, const Blender::V2::BlenderModel &model, Transform transform,
+                                         Renderer::Shaders::UniformBank::Data &uniformsBank, Renderer::Mesh::VMeshManager &vMeshManager,
+                                         vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice, uint32_t textureIndex) {
 
-  mesh = Renderer::Generators::generateAnimatedMesh(blenderModel, commandPool, vDevice);
+  size_t mesh = vMeshManager.acquireAnimatedMesh(label, model, commandPool, vDevice);
 
   int entity = createEntity();
   Renderable &renderable = addRenderable(entity);
-  renderable.animatedMeshV2 = &mesh;
+  renderable.animatedMeshV2 = mesh;
   renderable.textureIndex = textureIndex;
   renderable.renderKind = ObjectRenderKind::Animated;
   renderable.materialIndex = SG_DEFAULT_MATERIAL_INDEX;

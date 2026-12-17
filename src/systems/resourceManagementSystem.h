@@ -4,8 +4,9 @@
 #include "../engine/renderer/shaders/shaders.h"
 #include "../utils/math.h"
 #include "../utils/types.h"
-#include "../utils/v2/materials.h"
+#include "engine/renderer/mesh/vMeshManager.h"
 #include "engine/renderer/renderGraph/renderGraphUtils.h"
+#include "engine/renderer/vDevice.h"
 #include "glm/fwd.hpp"
 #include <algorithm>
 #include <cmath>
@@ -27,8 +28,8 @@ struct Renderable {
   int entity = -1;
   ObjectRenderKind renderKind = ObjectRenderKind::Static;
   const Mesh *mesh = nullptr;
-  const Renderer::Types::Mesh *meshV2 = nullptr;
-  const Renderer::Types::AnimatedMesh *animatedMeshV2 = nullptr;
+  size_t meshV2 = Renderer::Mesh::INVALID_MESH_HANDLE;
+  size_t animatedMeshV2 = Renderer::Mesh::INVALID_MESH_HANDLE;
   const AnimatedMesh *animatedMesh = nullptr;
   const TransformAnimatedMesh *transformAnimatedMesh = nullptr;
   bool visible = true;
@@ -181,7 +182,7 @@ struct ParticleOverTime {
 struct ParticleEmitterComponent {
   int entity = -1;
   bool visible = true;
-  Renderer::Types::Mesh *particleMesh;
+  size_t particleMesh = Renderer::Mesh::INVALID_MESH_HANDLE;
   glm::vec3 direction = glm::vec3(0.0f);
   ParticleEmitterShape shape = ParticleEmitterShape::Cone;
   float duration = 1.0f;
@@ -272,16 +273,16 @@ ParticleEmitterComponent &getParticleEmitterComponent(int entity);
 ParticleEmitterComponent *tryGetParticleEmitterComponent(int entity);
 
 void destroyEntity(int entity);
-void processDestroyQueue();
+void processDestroyQueue(Renderer::Mesh::VMeshManager &vMeshManager, uint64_t frameNumber);
 
 struct BasicGameObject {
   int entity = -1;
 };
 
-BasicGameObject createBasicGameObject(Blender::V2::BlenderModel, Renderer::Types::Mesh &mesh, Transform transform,
-                                      Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
-                                      uint32_t textureIndex = -1);
+BasicGameObject createBasicGameObject(std::string label, const Blender::V2::BlenderModel &model, Transform transform,
+                                      Renderer::Shaders::UniformBank::Data &uniformsBank, Renderer::Mesh::VMeshManager &vMeshManager,
+                                      vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice, uint32_t textureIndex = -1);
 
-BasicGameObject createAnimatedGameObject(Blender::V2::BlenderModel, Renderer::Types::AnimatedMesh &mesh, Transform transform,
-                                         Renderer::Shaders::UniformBank::Data &uniformsBank, vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice,
-                                         uint32_t textureIndex = -1);
+BasicGameObject createAnimatedGameObject(std::string label, const Blender::V2::BlenderModel &model, Transform transform,
+                                         Renderer::Shaders::UniformBank::Data &uniformsBank, Renderer::Mesh::VMeshManager &vMeshManager,
+                                         vk::raii::CommandPool &commandPool, Renderer::VDevice &vDevice, uint32_t textureIndex = -1);

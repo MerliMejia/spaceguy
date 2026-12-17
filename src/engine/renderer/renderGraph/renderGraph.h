@@ -10,6 +10,7 @@
 #include "../vConfig.h"
 #include "../vDevice.h"
 #include "../vSwapChain.h"
+#include "engine/renderer/mesh/vMeshManager.h"
 #include "renderGraphUtils.h"
 #include "vulkan/vulkan.hpp"
 #include <cstddef>
@@ -35,6 +36,7 @@ struct RenderGraph {
   std::vector<vk::raii::Fence> inFlightFences;
   unsigned int imageIndex = UINT32_MAX;
   uint32_t frameIndex = 0;
+  uint64_t frameNumber = 0;
   vk::raii::CommandPool commandPool = nullptr;
   std::vector<vk::raii::CommandBuffer> commandBuffers;
 
@@ -57,6 +59,7 @@ struct RenderGraph {
 
   Images::VManager vTextureManager{};
   Materials::VMaterialManager vMaterialManager{};
+  Mesh::VMeshManager vMeshManager{};
 
   Images::TransitionState deptTestWriteAttachmentState{.stage =
                                                            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
@@ -360,6 +363,20 @@ struct RenderGraph {
       throw std::runtime_error("failed to wait for fence!");
     }
 
+    auto &pending = vMeshManager.toBeDestroyed;
+
+    for (size_t i = 0; i < pending.size();) {
+      auto &entry = vMeshManager.entries[pending[i].handle];
+
+      if (frameNumber - entry->deadFrameNumber >= RenderNodeUtils::MAX_FRAMES_IN_FLIGHT) {
+        entry.reset();
+        std::swap(pending[i], pending.back());
+        pending.pop_back();
+      } else {
+        ++i;
+      }
+    }
+
     auto [acquireResult, acquiredImageIndex] = vSwapChain.swapChain.acquireNextImage(UINT64_MAX, *presentCompleteSemaphores[frameIndex], nullptr);
 
     if (acquireResult == vk::Result::eErrorOutOfDateKHR) {
@@ -460,6 +477,7 @@ struct RenderGraph {
     swapChainSuboptimal = false;
 
     frameIndex = (frameIndex + 1) % RenderNodeUtils::MAX_FRAMES_IN_FLIGHT;
+    frameNumber++;
 
     return needsRecreation;
   }
