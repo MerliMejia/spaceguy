@@ -108,13 +108,23 @@ struct VSwapChain {
         .preTransform = surfaceCapabilities.currentTransform,
         .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
         .presentMode = presentMode,
-        .clipped = true};
+        .clipped = true,
+        .oldSwapchain = *swapChain};
 
     swapChain = vk::raii::SwapchainKHR(device, swapChainCreateInfo);
     swapChainImages = swapChain.getImages();
 
     createImageViews(swapChainImages, swapChainImageViews,
                      swapChainSurfaceFormat, device);
+  }
+
+  void recreate(vk::raii::PhysicalDevice &physicalDevice,
+                vk::raii::SurfaceKHR &surface, vk::raii::Device &device,
+                GLFWwindow *window) {
+    swapChainImageViews.clear();
+    swapChainImages.clear();
+
+    create(physicalDevice, surface, device, window);
   }
 };
 } // namespace Renderer

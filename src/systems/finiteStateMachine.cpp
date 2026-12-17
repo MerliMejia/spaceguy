@@ -3,9 +3,9 @@
 namespace FSM {
 void Machine::run() {
   if (currentState != nullptr) {
-    if (currentState->onEnter && !currentState->hasEntered) {
+    if (currentState->onEnter && !hasEnteredCurrentState) {
       currentState->onEnter();
-      currentState->hasEntered = true;
+      hasEnteredCurrentState = true;
     }
 
     if (currentState->onUpdate) {
@@ -14,7 +14,7 @@ void Machine::run() {
 
     for (auto &transition : currentState->transitions) {
       if (transition.conditions()) {
-        currentState->hasEntered = false;
+        hasEnteredCurrentState = false;
         if (currentState->onExit) {
           currentState->onExit();
         }

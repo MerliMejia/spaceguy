@@ -88,26 +88,13 @@ struct RenderGraph {
 
     assert(presentCompleteSemaphores.empty() && renderFinishedSemaphores.empty() && inFlightFences.empty());
 
-    for (size_t i = 0; i < vSwapChain.swapChainImages.size(); i++) {
-      renderFinishedSemaphores.emplace_back(vDevice.device, vk::SemaphoreCreateInfo());
-    }
-
     for (size_t i = 0; i < RenderNodeUtils::MAX_FRAMES_IN_FLIGHT; i++) {
       presentCompleteSemaphores.emplace_back(vDevice.device, vk::SemaphoreCreateInfo());
       inFlightFences.emplace_back(vDevice.device, vk::FenceCreateInfo{.flags = vk::FenceCreateFlagBits::eSignaled});
     }
 
-    for (size_t i = 0; i < RenderNodeUtils::MAX_FRAMES_IN_FLIGHT; i++) {
-      mainNode.outputs[i] = std::make_unique<Images::VImage>();
-
-      Renderer::Images::VImage *mainNodeImage = mainNode.outputs[i].get();
-
-      mainNodeImage->usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc;
-
-      mainNodeImage->format = vSwapChain.swapChainSurfaceFormat.format;
-
-      mainNodeImage->init(vSwapChain.swapChainExtent.width, vSwapChain.swapChainExtent.height, vDevice, vk::SampleCountFlagBits::e1);
-    }
+    // Swapchain-sized attachments, renderFinishedSemaphores (one per swapchain image).
+    createSizeDependentResources(vSwapChain, vDevice);
 
     mainNode.preInit(context);
     mainNode.usePushConstants = true;
@@ -134,20 +121,6 @@ struct RenderGraph {
     sampledDepthTexture->vImage.aspectMask = vk::ImageAspectFlagBits::eDepth;
 
     sampledDepthTexture->vImage.init(SHADOWS_RES, SHADOWS_RES, vDevice);
-
-    mainNodeDepthTestImage.format = vk::Format::eD32Sfloat;
-    mainNodeDepthTestImage.usage = vk::ImageUsageFlagBits::eDepthStencilAttachment;
-    mainNodeDepthTestImage.aspectMask = vk::ImageAspectFlagBits::eDepth;
-
-    mainNodeDepthTestImage.init(vSwapChain.swapChainExtent.width, vSwapChain.swapChainExtent.height, vDevice,
-                                vk::SampleCountFlagBits::e4); // Since this depth test will be used with
-                                                              // a e4 sampled color attachment, it also
-                                                              // needs to be e4
-
-    colorMSAAsampleImage.usage = vk::ImageUsageFlagBits::eTransientAttachment | vk::ImageUsageFlagBits::eColorAttachment;
-    colorMSAAsampleImage.format = vSwapChain.swapChainSurfaceFormat.format;
-
-    colorMSAAsampleImage.init(vSwapChain.swapChainExtent.width, vSwapChain.swapChainExtent.height, vDevice, vk::SampleCountFlagBits::e4);
 
     particlesComputeNode.perFrameFunction = [&](Renderer::VSwapChain &vSwapChain, uint32_t imageIndex, uint32_t frameIndex) {
       vConfig.recordComputeCommandBuffer(particlesComputeNode, commandBuffers[frameIndex], context, frameIndex);
@@ -246,7 +219,7 @@ struct RenderGraph {
 
       mainNodeImage->transition(toTransferRead, commandBuffers[frameIndex]);
 
-      Images::TransitionState fromNoneUndefined{.stage = vk::PipelineStageFlagBits2::eNone, .access = {}, .layout = vk::ImageLayout::eUndefined};
+      Images::TransitionState fromNoneUndefined{.stage = vk::PipelineStageFlagBits2::eTransfer, .access = {}, .layout = vk::ImageLayout::eUndefined};
 
       Images::TransitionState toTransferWrite{
           .stage = vk::PipelineStageFlagBits2::eTransfer, .access = vk::AccessFlagBits2::eTransferWrite, .layout = vk::ImageLayout::eTransferDstOptimal};
@@ -381,13 +354,19 @@ struct RenderGraph {
          RenderNodeUtils::ShaderCreateInfo{.type = RenderNodeUtils::ShaderType::Fragment, .name = "fragMain"}});
   }
 
-  void prepareNodes(vk::raii::Device &device, Renderer::VSwapChain &vSwapChain) {
+  bool prepareNodes(vk::raii::Device &device, Renderer::VSwapChain &vSwapChain) {
     auto fenceResult = device.waitForFences(*inFlightFences[frameIndex], vk::True, UINT64_MAX);
     if (fenceResult != vk::Result::eSuccess) {
       throw std::runtime_error("failed to wait for fence!");
     }
 
-    auto [_, acquiredImageIndex] = vSwapChain.swapChain.acquireNextImage(UINT64_MAX, *presentCompleteSemaphores[frameIndex], nullptr);
+    auto [acquireResult, acquiredImageIndex] = vSwapChain.swapChain.acquireNextImage(UINT64_MAX, *presentCompleteSemaphores[frameIndex], nullptr);
+
+    if (acquireResult == vk::Result::eErrorOutOfDateKHR) {
+      return false;
+    }
+
+    swapChainSuboptimal = acquireResult == vk::Result::eSuboptimalKHR;
 
     imageIndex = acquiredImageIndex;
 
@@ -454,9 +433,11 @@ struct RenderGraph {
     commandBuffers[frameIndex].end();
 
     device.resetFences(*inFlightFences[frameIndex]);
+
+    return true;
   }
 
-  void submit(vk::raii::Queue &graphicsQueue, Renderer::VSwapChain &vSwapChain) {
+  bool submit(vk::raii::Queue &graphicsQueue, Renderer::VSwapChain &vSwapChain) {
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eTransfer);
 
     const vk::SubmitInfo submitInfo{.waitSemaphoreCount = 1,
@@ -474,17 +455,62 @@ struct RenderGraph {
                                             .pSwapchains = &*vSwapChain.swapChain,
                                             .pImageIndices = &imageIndex};
     auto result = graphicsQueue.presentKHR(presentInfoKHR);
-    switch (result) {
-    case vk::Result::eSuccess:
-      break;
-    case vk::Result::eSuboptimalKHR:
-      std::cout << "vk::Queue::presentKHR returned vk::Result::eSuboptimalKHR !\n";
-      break;
-    default:
-      break; // an unexpected result is returned!
-    }
+
+    bool needsRecreation = swapChainSuboptimal || result == vk::Result::eSuboptimalKHR || result == vk::Result::eErrorOutOfDateKHR;
+    swapChainSuboptimal = false;
 
     frameIndex = (frameIndex + 1) % RenderNodeUtils::MAX_FRAMES_IN_FLIGHT;
+
+    return needsRecreation;
+  }
+
+  void recreateSizeDependentResources(Renderer::VSwapChain &vSwapChain, Renderer::VDevice &vDevice) { createSizeDependentResources(vSwapChain, vDevice); }
+
+private:
+  bool swapChainSuboptimal = false;
+
+  static void releaseImage(Images::VImage &vImage) {
+    vImage.view = nullptr;
+    vImage.image = nullptr;
+    vImage.memory = nullptr;
+    vImage.transitionState = Images::TransitionState{};
+  }
+
+  void createSizeDependentResources(Renderer::VSwapChain &vSwapChain, Renderer::VDevice &vDevice) {
+    const vk::Extent2D extent = vSwapChain.swapChainExtent;
+
+    renderFinishedSemaphores.clear();
+    for (size_t i = 0; i < vSwapChain.swapChainImages.size(); i++) {
+      renderFinishedSemaphores.emplace_back(vDevice.device, vk::SemaphoreCreateInfo());
+    }
+
+    for (size_t i = 0; i < RenderNodeUtils::MAX_FRAMES_IN_FLIGHT; i++) {
+      if (mainNode.outputs[i]) {
+        releaseImage(*mainNode.outputs[i]);
+      }
+      mainNode.outputs[i] = std::make_unique<Images::VImage>();
+
+      Renderer::Images::VImage *mainNodeImage = mainNode.outputs[i].get();
+
+      mainNodeImage->usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc;
+
+      mainNodeImage->format = vSwapChain.swapChainSurfaceFormat.format;
+
+      mainNodeImage->init(extent.width, extent.height, vDevice, vk::SampleCountFlagBits::e1);
+    }
+
+    releaseImage(mainNodeDepthTestImage);
+    mainNodeDepthTestImage.format = vk::Format::eD32Sfloat;
+    mainNodeDepthTestImage.usage = vk::ImageUsageFlagBits::eDepthStencilAttachment;
+    mainNodeDepthTestImage.aspectMask = vk::ImageAspectFlagBits::eDepth;
+
+    mainNodeDepthTestImage.init(extent.width, extent.height, vDevice, vk::SampleCountFlagBits::e4);
+
+    releaseImage(colorMSAAsampleImage);
+    colorMSAAsampleImage.usage = vk::ImageUsageFlagBits::eTransientAttachment | vk::ImageUsageFlagBits::eColorAttachment;
+    colorMSAAsampleImage.format = vSwapChain.swapChainSurfaceFormat.format;
+
+    colorMSAAsampleImage.init(extent.width, extent.height, vDevice, vk::SampleCountFlagBits::e4);
   }
 };
 } // namespace RenderGraph

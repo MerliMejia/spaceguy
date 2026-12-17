@@ -16,10 +16,10 @@ struct State {
   std::function<void()> onUpdate;
   std::function<void()> onExit;
   std::vector<Transition> transitions;
-  bool hasEntered = false;
 };
 
 struct Machine {
+  bool hasEnteredCurrentState = false;
   State *currentState = nullptr;
 
   void run();

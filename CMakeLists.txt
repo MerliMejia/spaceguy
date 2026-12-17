@@ -76,6 +76,8 @@ target_compile_definitions(spaceguy
     GLM_FORCE_DEPTH_ZERO_TO_ONE
     GLM_FORCE_RADIANS
     VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
+    # acquireNextImage/presentKHR return eErrorOutOfDateKHR instead of throwing
+    VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
     GLFW_INCLUDE_VULKAN
 )
 

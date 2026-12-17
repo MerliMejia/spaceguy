@@ -11,15 +11,12 @@ struct VTexture {
   uint32_t height = 0;
   uint32_t index = -1;
 
-  inline void create(const std::string path, VDevice &vDevice,
-                     vk::raii::CommandPool &commandPool,
-                     vk::raii::Queue &graphicsQueue) {
+  inline void create(const std::string path, VDevice &vDevice, vk::raii::CommandPool &commandPool, vk::raii::Queue &graphicsQueue) {
     int loadedWidth = 0;
     int loadedHeight = 0;
     int sourceChannelCount = 0;
 
-    stbi_uc *pixels = stbi_load(path.c_str(), &loadedWidth, &loadedHeight,
-                                &sourceChannelCount, STBI_rgb_alpha);
+    stbi_uc *pixels = stbi_load(path.c_str(), &loadedWidth, &loadedHeight, &sourceChannelCount, STBI_rgb_alpha);
 
     if (pixels == nullptr) {
       throw std::runtime_error("failed to decode texture image");
@@ -35,19 +32,14 @@ struct VTexture {
 
     // Will be used to transfer pixels from file to it and then to be sampled by
     // the shader.
-    vImage.usage =
-        vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled;
+    vImage.usage = vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled;
 
     vImage.init(width, height, vDevice);
 
-    const vk::DeviceSize imageByteSize =
-        static_cast<vk::DeviceSize>(this->width) *
-        static_cast<vk::DeviceSize>(this->height) * 4;
+    const vk::DeviceSize imageByteSize = static_cast<vk::DeviceSize>(this->width) * static_cast<vk::DeviceSize>(this->height) * 4;
 
-    BufferAllocation staging = createBuffer(
-        vDevice, imageByteSize, vk::BufferUsageFlagBits::eTransferSrc,
-        vk::MemoryPropertyFlagBits::eHostVisible |
-            vk::MemoryPropertyFlagBits::eHostCoherent);
+    BufferAllocation staging = createBuffer(vDevice, imageByteSize, vk::BufferUsageFlagBits::eTransferSrc,
+                                            vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
 
     void *mapped = staging.memory.mapMemory(0, imageByteSize);
     std::memcpy(mapped, pixels, static_cast<std::size_t>(imageByteSize));
@@ -62,11 +54,9 @@ struct VTexture {
         .commandBufferCount = 1,
     };
 
-    auto uploadCommandBuffers =
-        vk::raii::CommandBuffers(vDevice.device, commandBufferInfo);
+    auto uploadCommandBuffers = vk::raii::CommandBuffers(vDevice.device, commandBufferInfo);
 
-    vk::raii::CommandBuffer uploadCommandBuffer =
-        std::move(uploadCommandBuffers.front());
+    vk::raii::CommandBuffer uploadCommandBuffer = std::move(uploadCommandBuffers.front());
 
     vk::CommandBufferBeginInfo beginInfo{
         .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
@@ -102,18 +92,14 @@ struct VTexture {
             },
     };
 
-    uploadCommandBuffer.copyBufferToImage(*staging.buffer, *vImage.image,
-                                          vk::ImageLayout::eTransferDstOptimal,
-                                          copyRegion);
+    uploadCommandBuffer.copyBufferToImage(*staging.buffer, *vImage.image, vk::ImageLayout::eTransferDstOptimal, copyRegion);
 
     // In this case, we transition the image again to eShaderReadOnlyOptimal
     // with eFragmentShader and eShaderRead because a texture will always be
     // sampled by the shader.
 
     TransitionState toShaderReadFrag{
-        .stage = vk::PipelineStageFlagBits2::eFragmentShader,
-        .access = vk::AccessFlagBits2::eShaderRead,
-        .layout = vk::ImageLayout::eShaderReadOnlyOptimal};
+        .stage = vk::PipelineStageFlagBits2::eFragmentShader, .access = vk::AccessFlagBits2::eShaderRead, .layout = vk::ImageLayout::eShaderReadOnlyOptimal};
 
     vImage.transition(toShaderReadFrag, uploadCommandBuffer);
 

@@ -42,7 +42,6 @@ int main() {
 
       Game::update(renderer, uniformsBank);
 
-      renderer.vDevice.device.waitIdle();
       processDestroyQueue();
     };
 

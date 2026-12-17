@@ -43,16 +43,14 @@ struct VManager {
 
     sampler = vk::raii::Sampler(vDevice.device, samplerInfo);
 
-    fallbackTexture.create("assets/tiny.jpg", vDevice, commandPool,
-                           vDevice.graphicsQueue);
+    fallbackTexture.create("assets/tiny.jpg", vDevice, commandPool, vDevice.graphicsQueue);
 
     textures.fill(&fallbackTexture);
   }
 
-  VTexture *createTexture(const std::string &path, VDevice &vDevice,
-                          vk::raii::CommandPool &commandPool,
-                          vk::raii::Queue &graphicsQueue) {
-    if (nextFreeIndex >= textures.size()) {
+  VTexture *createTexture(const std::string &path, VDevice &vDevice, vk::raii::CommandPool &commandPool, vk::raii::Queue &graphicsQueue) {
+    // textures[SG_MAX_TEXTURES - 1] is the fallback texture
+    if (nextFreeIndex >= textures.size() - 1) {
       throw std::runtime_error("texture bank is full");
     }
 
@@ -74,7 +72,8 @@ struct VManager {
   }
 
   VTexture *getTextureFromImage() {
-    if (nextFreeIndex >= textures.size()) {
+    // textures[SG_MAX_TEXTURES - 1] is the fallback texture
+    if (nextFreeIndex >= textures.size() - 1) {
       throw std::runtime_error("texture bank is full");
     }
 

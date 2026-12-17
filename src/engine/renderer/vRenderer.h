@@ -200,11 +200,37 @@ struct VRenderer {
         }
       }
 
-      renderGraph.prepareNodes(vDevice.device, vSwapChain);
-      renderGraph.submit(vDevice.graphicsQueue, vSwapChain);
+      if (!renderGraph.prepareNodes(vDevice.device, vSwapChain)) {
+        recreateSwapChain();
+        return;
+      }
+
+      if (renderGraph.submit(vDevice.graphicsQueue, vSwapChain)) {
+        recreateSwapChain();
+      }
     });
 
     vDevice.device.waitIdle();
+  }
+
+  void recreateSwapChain() {
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(window.handler, &width, &height);
+
+    // Wait for the window to not be minimized
+    while ((width == 0 || height == 0) && !glfwWindowShouldClose(window.handler)) {
+      glfwWaitEvents();
+      glfwGetFramebufferSize(window.handler, &width, &height);
+    }
+
+    if (glfwWindowShouldClose(window.handler)) {
+      return;
+    }
+
+    vDevice.device.waitIdle();
+
+    vSwapChain.recreate(vDevice.physicalDevice, window.surface, vDevice.device, window.handler);
+    renderGraph.recreateSizeDependentResources(vSwapChain, vDevice);
   }
 
   void cleanup() { window.cleanup(); }
